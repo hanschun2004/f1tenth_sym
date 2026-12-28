@@ -41,15 +41,45 @@ window.View3D = class {
     const ducts = new T.Mesh(geo, mat); ducts.frustumCulled = false; m.add(ducts);
     m.position.set(info.origin[0], info.origin[1], 0); m.rotation.z = info.origin[2]; this.s.add(m);
   }
-  carMesh(v, color, ink) {
-    const T = this.T, g = new T.Group(), L = v.length, B = v.width, wb = v.wheelbase, c = v.center_offset, col = new T.Color().setRGB(...this.rgba(color).slice(0, 3)), dark = new T.Color().setRGB(0.02, 0.02, 0.025);
-    const box = (x, y, z, a, b, h, k) => { const m = new T.Mesh(this.unit, new T.MeshLambertMaterial({ color: k, transparent: true })); m.scale.set(a, b, h); m.position.set(c + x, y, z); g.add(m); return m; };
-    box(0, 0, 0.06, L * 0.86, B * 0.5, 0.05, dark); box(-0.02, 0, 0.105, L * 0.62, B * 0.56, 0.05, col); box(L * 0.36, 0, 0.075, L * 0.2, B * 0.42, 0.04, col);
-    box(L / 2 - 0.02, 0, 0.05, 0.04, B * 0.92, 0.03, col); box(-L / 2 + 0.025, 0, 0.17, 0.05, B * 0.85, 0.015, col); box(-L / 2 + 0.03, 0, 0.13, 0.015, B * 0.3, 0.07, dark);
-    const cyl = (x, y, z, r, h, k, lie) => { const m = new T.Mesh(this.round, new T.MeshLambertMaterial({ color: k, transparent: true })); m.scale.set(2 * r, 2 * r, h); if (lie) m.rotation.x = Math.PI / 2; const p = new T.Group(); p.position.set(c + x, y, z); p.add(m); g.add(p); return p; };
-    for (const s of [1, -1]) cyl(-wb / 2, s * (B / 2 - 0.03), 0.052, 0.052, 0.05, dark, true);
-    g.front = [1, -1].map(s => cyl(wb / 2, s * (B / 2 - 0.03), 0.052, 0.052, 0.05, dark, true));
-    if (v.lidar) { const p = cyl(v.lidar[0] - c, v.lidar[1], 0.155, 0.04, 0.06, dark); p.userData.lidar = true; } return g;
+  // An F1TENTH car: a 1/10 RC chassis, an upper deck with the computer, and the LiDAR at the front.
+  // x is forward from the middle of the body, z is up from the floor, in metres.
+  carMesh(v, color) {
+    const T = this.T, g = new T.Group(), L = v.length, B = v.width, wb = v.wheelbase, c = v.center_offset;
+    const col = new T.Color().setRGB(...this.rgba(color).slice(0, 3)), rgb = (r, gr, b) => new T.Color().setRGB(r, gr, b);
+    const black = rgb(0.012, 0.012, 0.015), dark = rgb(0.03, 0.032, 0.038), grey = rgb(0.09, 0.1, 0.115), metal = rgb(0.36, 0.38, 0.41), cell = rgb(0.03, 0.07, 0.2);
+    const mesh = (geo, k, to) => { const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: k, transparent: true })); to.add(m); return m; };
+    const box = (x, y, z, a, b, h, k) => { const m = mesh(this.unit, k, g); m.scale.set(a, b, h); m.position.set(c + x, y, z); };
+    const disc = (to, r, h, k, lie) => { const m = mesh(this.round, k, to); m.scale.set(2 * r, 2 * r, h); if (lie) m.rotation.x = Math.PI / 2; return m; };
+    const cyl = (x, y, z, r, h, k) => disc(g, r, h, k).position.set(c + x, y, z);
+
+    // chassis, bumpers, suspension arms
+    box(0, 0, 0.045, L * 0.72, B * 0.32, 0.025, dark);
+    box(L / 2 - 0.02, 0, 0.045, 0.04, B * 0.6, 0.035, black); box(L / 2 - 0.06, 0, 0.045, 0.05, B * 0.26, 0.02, dark);
+    box(-L / 2 + 0.015, 0, 0.055, 0.03, B * 0.55, 0.025, black); box(-L / 2 + 0.055, 0, 0.048, 0.06, B * 0.2, 0.02, dark);
+    for (const s of [1, -1]) { box(s * wb / 2, 0, 0.052, 0.035, B - 0.08, 0.014, grey); box(s * wb / 2, 0, 0.075, 0.012, B * 0.42, 0.045, dark); }
+
+    // wheels; the front pair turns with the steering
+    const wheel = (x, y) => { const w = new T.Group(); w.position.set(c + x, y, 0.055); disc(w, 0.055, 0.046, black, true); disc(w, 0.031, 0.048, metal, true); disc(w, 0.011, 0.052, col, true); g.add(w); return w; };
+    for (const s of [1, -1]) wheel(-wb / 2, s * (B / 2 - 0.025));
+    g.front = [1, -1].map(s => wheel(wb / 2, s * (B / 2 - 0.025)));
+
+    // battery, standoffs, deck in the colour of the car
+    box(-0.02, 0, 0.07, 0.15, 0.075, 0.028, cell);
+    for (const x of [-0.17, 0.12]) for (const y of [-0.055, 0.055]) cyl(x, y, 0.08, 0.006, 0.055, metal);
+    box(-0.02, 0, 0.11, 0.36, B * 0.52, 0.01, col);
+
+    // computer with its heat sink, motor controller, antennas
+    box(-0.07, 0, 0.133, 0.11, 0.1, 0.036, grey);
+    for (let i = -2; i <= 2; i++) box(-0.07, i * 0.018, 0.156, 0.09, 0.007, 0.01, metal);
+    box(0.04, 0, 0.123, 0.055, 0.07, 0.016, dark);
+    for (const y of [-0.06, 0.06]) { cyl(-0.18, y, 0.122, 0.009, 0.014, metal); cyl(-0.18, y, 0.172, 0.004, 0.09, black); }
+
+    // LiDAR where the scan starts; a tongue of the deck and a post carry it when that is past the deck
+    const [lx, ly] = v.lidar ? [v.lidar[0] - c, v.lidar[1]] : [0.275 - c, 0], a = Math.min(lx - 0.035, 0.14), end = Math.max(lx + 0.03, 0.16);
+    box((a + end) / 2, ly, 0.11, end - a, 0.07, 0.0095, col); box(lx, ly, 0.075, 0.018, 0.045, 0.062, metal);
+    box(lx, ly, 0.129, 0.054, 0.054, 0.028, dark);
+    cyl(lx, ly, 0.154, 0.026, 0.022, black); cyl(lx, ly, 0.154, 0.027, 0.004, metal); cyl(lx, ly, 0.17, 0.029, 0.01, grey);
+    return g;
   }
   draw(list, v, w, h, dpr, bg, dotSize) {
     const T = this.T, k = this.cam, pos = [], col = [], dp = [], dc = [], px = 2 * Math.tan(Math.PI / 8) * k.d / h; let lift = 0.012, nb = 0; const live = new Set();
