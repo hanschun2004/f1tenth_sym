@@ -10,7 +10,8 @@ from launch_ros.actions import Node
 OVERRIDES = {'host': str, 'port': int, 'web_dir': str, 'pose_topic': str, 'scan_topic': str,
              'drive_topic': str, 'map_topic': str, 'base_frame': str, 'pose_frame': str,
              'odom_topic': str, 'command_topic': str,
-             'cartographer_config': str}
+             'cartographer_config': str,
+             'window': lambda v: v.lower() == 'true'}
 
 
 def start(context):

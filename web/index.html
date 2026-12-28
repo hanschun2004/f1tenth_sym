@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <title>f1tenth_sym</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+{ // follows the desktop; the GUI window cannot see it and adds ?dark
+  const dark = matchMedia('(prefers-color-scheme: dark)'), forced = new URLSearchParams(location.search).has('dark');
+  const paint = () => { document.documentElement.dataset.theme = forced || dark.matches ? 'dark' : 'light'; };
+  dark.addEventListener('change', paint); paint();
+}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>

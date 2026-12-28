@@ -400,7 +400,6 @@ function readColors() {
   C.rgb = ['duct', 'unknown', 'floor'].map(k => C[k].match(/[\d.]+/g).map(Number)); paintMap(); dirty = true;
 }
 new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 
 // ---- map image: recoloured, with half sizes that keep thin walls visible --
 // Only the edge of a wall is painted as wall. The ducts lie on it, and the solid ground behind them looks unknown.
@@ -666,6 +665,7 @@ function drawPlot() {
 // ---- main loop --------------------------------------------------------
 function resize() { const dpr = devicePixelRatio || 1; for (const c of [cv, pl]) { c.width = Math.round(c.clientWidth * dpr); c.height = Math.round(c.clientHeight * dpr); } W = $('view').clientWidth; H = $('view').clientHeight; dirty = true; }
 const ro = new ResizeObserver(resize); ro.observe($('view')); ro.observe(pl);
+new ResizeObserver(([e]) => { for (const w of [480, 560, 760]) e.target.classList.toggle('w' + w, e.contentRect.width <= w); }).observe($('stage'));
 function status() {
   const n = $('notice'), a = state && state.age, lost = a && a.pose !== null && a.pose > 0.5 && checked.size > 0, wait = hello && hello.mode === 'watch' && (!a || a.pose === null), alone = wait && a && a.scan !== null, dead = alone && a.scan > 0.5;
   document.body.classList.toggle('stale', !!(lost || dead || (wait && !alone)));

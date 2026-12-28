@@ -1,0 +1,55 @@
+"""The GUI in a window of its own. Started by web_node as a separate process.
+
+Exits with 0 only when the user closes the window. The node keeps our stdin open for as long
+as it lives, so the window also disappears if the node crashes or is killed.
+"""
+import os
+import signal
+import subprocess
+import sys
+
+from PyQt5.QtCore import QSocketNotifier, Qt, QUrl
+from PyQt5.QtGui import QKeySequence
+from PyQt5.QtWebEngineWidgets import QWebEngineView
+from PyQt5.QtWidgets import QApplication, QShortcut
+
+
+def desktop_is_dark():
+    """Qt 5 does not pass the desktop's dark mode on to web pages."""
+    try:
+        return 'dark' in subprocess.run(
+            ['gsettings', 'get', 'org.gnome.desktop.interface', 'color-scheme'],
+            capture_output=True, text=True, timeout=2.0).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def main():
+    url, title = sys.argv[1:]
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C reaches us too; the node decides
+    # Chromium refuses 3D on GPUs and drivers it does not trust, such as a PC without a GPU.
+    os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--ignore-gpu-blocklist')
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName('f1tenth_sym')
+    app.setDesktopFileName('f1tenth_sym')
+
+    view = QWebEngineView()
+    view.setWindowTitle(title)
+    view.setContextMenuPolicy(Qt.NoContextMenu)  # no Back / Reload / View source
+    for keys in ('F5', 'Ctrl+R'):
+        QShortcut(QKeySequence(keys), view, view.reload)
+
+    node_gone = QSocketNotifier(sys.stdin.fileno(), QSocketNotifier.Read)
+    node_gone.activated.connect(app.quit)
+
+    screen = app.primaryScreen().availableGeometry()
+    view.resize(min(1600, screen.width() * 9 // 10), min(1000, screen.height() * 9 // 10))
+    view.load(QUrl(url + ('/?dark' if desktop_is_dark() else '/')))
+    view.show()
+    code = app.exec_()
+    view.page().deleteLater()  # before its profile, or Qt complains
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())

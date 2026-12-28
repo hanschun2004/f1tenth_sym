@@ -6,10 +6,10 @@ ROS 2 Humble용 F1TENTH 시뮬레이터. 이 레포 하나로 동작하며 `f1te
 - 토픽 이름은 `f1tenth_gym_ros`와 같아서 기존 알고리즘 노드를 그대로 쓸 수 있다. `topics:=car`로 켜면 실차 드라이버와 같은 토픽만 나와서 Cartographer 같은 위치 추정까지 시험할 수 있다
 - GUI에는 지금 실제로 발행되고 있는 토픽만 그 이름 그대로 나온다
 - 실차 주행이나 rosbag을 같은 화면으로 보는 **관전 모드**가 있다
-- 화면은 브라우저에서 열리는 웹 GUI다. 2D와 3D, 영어와 한국어를 지원하고 인터넷이 없어도 열린다
+- 실행하면 전용 창이 바로 열린다. 2D와 3D, 영어와 한국어를 지원하고 인터넷이 없어도 된다
 
 ```
-알고리즘 노드 ⇄ ROS 2 토픽 ⇄ f1tenth_sym (시뮬레이터 + 웹 서버) ⇄ WebSocket ⇄ 브라우저 GUI
+알고리즘 노드 ⇄ ROS 2 토픽 ⇄ f1tenth_sym (시뮬레이터 + 웹 서버) ⇄ WebSocket ⇄ GUI 창
 ```
 
 ## 다운로드와 설치
@@ -43,7 +43,7 @@ cd ~/sim_ws && colcon build --symlink-install
 ### 최신 버전으로 업데이트
 
 ```bash
-cd ~/sim_ws/src/f1tenth_sym && git pull && cd ~/sim_ws && colcon build --symlink-install
+source /opt/ros/humble/setup.bash && cd ~/sim_ws/src/f1tenth_sym && git pull && cd ~/sim_ws && rosdep install -i --from-paths src --rosdistro humble -y && colcon build --symlink-install
 ```
 
 예전 맵이 목록에 남아 있으면 이 패키지의 빌드 결과만 지우고 다시 빌드한다.
@@ -66,7 +66,7 @@ source /opt/ros/humble/setup.bash && source ~/sim_ws/install/setup.bash
 ros2 launch f1tenth_sym sim.launch.py
 ```
 
-터미널에 `GUI: http://localhost:8080`이 나오면 브라우저에서 그 주소를 연다. 첫 실행은 코드 컴파일 때문에 10초 이상 걸릴 수 있다. 끌 때는 터미널에서 `Ctrl+C`를 누른다.
+잠시 뒤 시뮬레이터 창이 열린다. 첫 실행은 코드 컴파일 때문에 10초 이상 걸릴 수 있다. 창을 닫으면 시뮬레이터도 꺼진다. 터미널에서 `Ctrl+C`를 눌러도 된다.
 
 ### 2. 화면에서 보기
 
@@ -118,7 +118,8 @@ ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
 | `num_agents` | `1` | 내 차를 포함한 차량 수 |
 | `autostart` | `false` | `true`면 **Start** 없이 바로 `/drive`를 따른다 |
 | `topics` | `gym` | `car`면 실차와 같은 토픽만 나온다 ([아래](#위치-추정까지-시험하기-topicscar)) |
-| `port` | `8080` | 웹 화면의 포트 |
+| `window` | `true` | `false`면 창을 열지 않는다. `http://localhost:8080`을 브라우저로 열어서 본다 |
+| `port` | `8080` | GUI가 쓰는 포트 |
 | `host` | `127.0.0.1` | `0.0.0.0`이면 다른 PC에서도 `http://<이 PC의 IP>:8080`으로 열 수 있다. 인증이 없어서 같은 네트워크의 누구나 조작할 수 있다 |
 
 `web_dir`, `maps_dir`, `localization_topic`, `cartographer_config`, `config`도 있다. 전체 설정은 [config/sim.yaml](config/sim.yaml)에 있다.
@@ -128,6 +129,7 @@ ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
 | 증상 | 확인할 것 |
 |---|---|
 | `Package 'f1tenth_sym' not found` | 그 터미널에서 `source ~/sim_ws/install/setup.bash`를 했는지 |
+| 창이 안 열림 | `sudo apt install python3-pyqt5.qtwebengine`. SSH처럼 화면이 없는 곳에서는 창 없이 돌고, 터미널에 나온 주소를 브라우저로 연다 |
 | 화면이 비어 있음 | 왼쪽에서 토픽을 체크했는지 |
 | 차가 안 움직임 | **Start**를 눌렀는지, `ros2 topic hz /drive`에 값이 나오는지 |
 | 내 노드의 토픽이 안 보임 | 검색창에서 찾아보고, 두 터미널의 `ROS_DOMAIN_ID`가 같은지 |
@@ -140,6 +142,8 @@ ros2 launch f1tenth_sym watch.launch.py
 ```
 
 **실차가 켜진 네트워크에서는 `sim.launch.py`를 쓰지 않는다.** 시뮬레이터는 가짜 `/scan`, `/map`, `/tf`를 발행해서 차의 알고리즘을 속인다. 다른 노드가 `/scan`을 발행하고 있으면 시뮬레이터가 시작을 거부하고, 실행 중에 나타나면 스스로 종료한다. 그래도 `ROS_DOMAIN_ID`를 차와 다르게 두는 것이 안전하다.
+
+관전 모드도 창이 바로 열리고, 창을 닫으면 관전만 끝난다. 차에는 영향이 없다.
 
 관전 모드에는 차를 움직이거나 멈추는 기능이 없다. 차에 보내는 것은 GUI의 **Set initial pose**로 잡은 위치 하나뿐이다. 달리는 중에 쓰면 추정 위치가 튀어서 조향도 튈 수 있으니 차를 세우고 쓴다.
 
@@ -218,7 +222,7 @@ GUI는 벽의 가장자리를 짙은 회색 덕트로 그린다. 덕트에서 �
 
 ## GUI 고치기
 
-GUI는 `web/`에 있고 빌드 과정이 없는 HTML, CSS, JS다. `web_dir:=<레포>/web`으로 실행하면 파일을 고치고 새로고침만 하면 된다. 다른 GUI를 붙이려면 `web_dir`에 그 폴더를 준다. 메시지 형식은 [docs/PROTOCOL.md](docs/PROTOCOL.md)에 있다
+GUI는 `web/`에 있고 빌드 과정이 없는 HTML, CSS, JS다. `web_dir:=<레포>/web`으로 실행하면 파일을 고치고 창에서 `F5`만 누르면 된다. 창은 Qt 5에 들어 있는 Chromium 87이라 그보다 새로운 CSS와 JS 문법은 쓸 수 없다. 다른 GUI를 붙이려면 `web_dir`에 그 폴더를 준다. 메시지 형식은 [docs/PROTOCOL.md](docs/PROTOCOL.md)에 있다
 
 ## 원본과 다른 점
 
