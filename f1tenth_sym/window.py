@@ -11,7 +11,7 @@ import sys
 from PyQt5.QtCore import QSocketNotifier, Qt, QUrl
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWebEngineWidgets import QWebEngineView
-from PyQt5.QtWidgets import QApplication, QShortcut
+from PyQt5.QtWidgets import QApplication, QMainWindow, QShortcut
 
 
 def desktop_is_dark():
@@ -33,19 +33,24 @@ def main():
     app.setApplicationName('f1tenth_sym')
     app.setDesktopFileName('f1tenth_sym')
 
+    # A web view that is itself the window stays blank after being minimized, under GNOME's
+    # window manager among others. Inside a window of its own it is drawn again.
+    window = QMainWindow()
+    window.setWindowTitle(title)
     view = QWebEngineView()
-    view.setWindowTitle(title)
     view.setContextMenuPolicy(Qt.NoContextMenu)  # no Back / Reload / View source
+    window.setCentralWidget(view)
     for keys in ('F5', 'Ctrl+R'):
-        QShortcut(QKeySequence(keys), view, view.reload)
+        QShortcut(QKeySequence(keys), window, view.reload)
 
     node_gone = QSocketNotifier(sys.stdin.fileno(), QSocketNotifier.Read)
     node_gone.activated.connect(app.quit)
 
     screen = app.primaryScreen().availableGeometry()
-    view.resize(min(1600, screen.width() * 9 // 10), min(1000, screen.height() * 9 // 10))
+    window.resize(min(1600, screen.width() * 9 // 10), min(1000, screen.height() * 9 // 10))
     view.load(QUrl(url + ('/?dark' if desktop_is_dark() else '/')))
-    view.show()
+    window.show()
+    view.setFocus()  # the driving keys work without a click first
     code = app.exec_()
     view.page().deleteLater()  # before its profile, or Qt complains
     return code
