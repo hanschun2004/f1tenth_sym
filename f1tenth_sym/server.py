@@ -148,6 +148,13 @@ class MapImage(tornado.web.RequestHandler):
         self.finish(self.hub.map_png)
 
 
+class Gui(tornado.web.StaticFileHandler):
+    """The files of web/. A browser must ask before it uses a copy, so an update shows at once."""
+
+    def set_extra_headers(self, path):
+        self.set_header('Cache-Control', 'no-cache')
+
+
 class NoGui(tornado.web.RequestHandler):
 
     def get(self):
@@ -159,7 +166,7 @@ class NoGui(tornado.web.RequestHandler):
 def make_app(hub, web_dir):
     routes = [('/ws', Socket, {'hub': hub}), ('/api/map.png', MapImage, {'hub': hub})]
     if os.path.isfile(os.path.join(web_dir, 'index.html')):
-        routes.append(('/(.*)', tornado.web.StaticFileHandler,
+        routes.append(('/(.*)', Gui,
                        {'path': web_dir, 'default_filename': 'index.html'}))
     else:
         routes.append(('/', NoGui))
