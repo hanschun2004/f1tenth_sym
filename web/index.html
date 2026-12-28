@@ -72,12 +72,29 @@
       <div class="row"><button data-tool="obstacle">Place on map</button><button id="wipe" class="quiet" disabled>Remove all</button></div>
       <ul id="obstacles"></ul>
     </details>
+    <details data-cmd="faults">
+      <summary>Faults <span class="count" id="fault-n"></span></summary>
+      <label class="slide"><span>/drive timeout</span><output></output><input type="range" data-fault="drive_timeout" min="0" max="1" step="0.1"></label>
+      <label class="slide"><span>Command delay</span><output></output><input type="range" data-fault="drive_delay" min="0" max="500" step="10"></label>
+      <label class="slide"><span>LiDAR delay</span><output></output><input type="range" data-fault="scan_delay" min="0" max="500" step="10"></label>
+      <label class="slide"><span>Speed error</span><output></output><input type="range" data-fault="speed_gain" min="-30" max="30" step="1"></label>
+      <label class="slide"><span>Steering offset</span><output></output><input type="range" data-fault="steer_offset" min="-5" max="5" step="0.5"></label>
+      <label class="switch line"><span>Stop LiDAR scan</span><input type="checkbox" data-fault="cut_scan"></label>
+      <label class="switch line"><span>Stop odometry</span><input type="checkbox" data-fault="cut_odom"></label>
+      <label class="switch line"><span>Stop car position TF</span><input type="checkbox" data-fault="cut_tf"></label>
+      <div class="row"><button id="heal" class="quiet" disabled>Turn all faults off</button></div>
+    </details>
     <details data-cmd="teleop">
       <summary>Manual drive</summary>
       <div class="pad" aria-label="Drive buttons">
         <button data-k="w">W</button><button data-k="a">A</button><button data-k="s">S</button><button data-k="d">D</button>
       </div>
       <label class="slide"><span>Speed</span><output id="tele-out"></output><input type="range" id="tele" min="0.5" max="8" step="0.5"></label>
+    </details>
+    <details open data-cmd="mark">
+      <summary>Events <span class="count" id="event-n"></span></summary>
+      <div class="row"><button id="mark">Mark this moment</button><button id="forget" class="quiet" disabled>Clear events</button></div>
+      <ul id="events"></ul>
     </details>
     <details open>
       <summary>Laps</summary>

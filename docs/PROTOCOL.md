@@ -13,11 +13,11 @@
 ### `hello`
 ```json
 {"type":"hello","protocol":1,"mode":"sim","rate_hz":30.0,"ego":"ego_racecar",
- "commands":["add_obstacle","clear_laps","clear_obstacles","initial_pose","load_map","opponent","pause","place","remove_obstacle","reset","start","start_line","subscribe","teleop","unsubscribe"],
+ "commands":["add_obstacle","clear_laps","clear_obstacles","faults","initial_pose","load_map","opponent","pause","place","remove_obstacle","reset","start","start_line","subscribe","teleop","unsubscribe"],
  "vehicle":{"length":0.58,"width":0.31,"wheelbase":0.3302,"center_offset":-0.0063,"max_steer":0.4189,"max_speed":20.0}}
 ```
 - `mode`: `"sim"` 또는 `"watch"`
-- `commands`: 지금 쓸 수 있는 명령. 여기 없는 버튼은 숨긴다. 관전 모드는 `start_line`, `clear_laps`, `initial_pose`, `subscribe`, `unsubscribe`만 있다
+- `commands`: 지금 쓸 수 있는 명령. 여기 없는 버튼은 숨긴다. 관전 모드는 `start_line`, `clear_laps`, `initial_pose`, `mark`, `clear_events`, `subscribe`, `unsubscribe`만 있다
 - 차체는 `pose`에서 yaw 방향으로 `center_offset`만큼 나간 점을 중심으로 `length` × `width` 사각형을 그린다. `pose`가 시뮬에서는 무게중심, 실차에서는 뒤축이라 값이 다르다
 
 ### `map` (접속 시, 맵이 바뀔 때)
@@ -59,6 +59,7 @@ py = height - (y - origin[1]) / resolution
 - `sim`: 시뮬에서만. `rate`는 실제 시간 대비 속도(1.0이 정상), `drive_hz`는 `/drive`를 받는 주기. 아직 못 쟀으면 `null`
 - `scan.local`: 관전 모드에서만. `true`면 차의 위치를 몰라서 `scan.pose`가 map이 아니라 **차 기준**(x 앞, y 왼쪽)이다. 이때 `cars[0].pose`는 `null`이다. 이 스캔을 맵 위에 그리면 안 된다
 - `scan.mount`: `pose` 기준 라이다의 위치
+- 시뮬에서 `cut_scan` 고장이 켜져 있으면 `scan`은 `null`이다
 - `age`: 관전 모드에서만 `{"pose":0.02,"odom":0.01,"scan":0.03,"command":0.01,"drive":0.01,"joystick":null,"vesc":0.02}`. 마지막 수신 후 지난 시간(초)이고 한 번도 못 받았으면 `null`. 값이 커지면 신호가 끊긴 것이니 화면에 표시한다
 - 관전 모드에서 일부 토픽만 0.5초 넘게 끊기면 그 토픽의 값은 `null`이 된다. `pose`만 마지막 위치를 유지한다. 전부 멈추면(rosbag 일시정지) 마지막 값이 그대로 남는다
 - 관전 모드의 값은 차가 보낸 것만 쓴다
@@ -96,6 +97,28 @@ y = scan.pose[1] + ranges_mm[i] / 1000 * Math.sin(a)
 {"type":"obstacles","obstacles":[{"id":1,"pose":[3.0,0.0,0.0],"size":[0.4,0.4,0.3]}]}
 ```
 `pose`는 상자의 중심, `size`는 x, y, z 크기(m). 라이다에 보이고 부딪히면 차가 선다. 높이는 화면 표시용이고 라이다에는 항상 보인다. 맵을 바꾸면 지워진다.
+
+### `faults` (시뮬만, 접속 시와 변경 시)
+```json
+{"type":"faults","drive_timeout":0.0,"drive_delay":0.0,"scan_delay":0.0,"speed_gain":1.0,"steer_offset":0.0,
+ "cut_scan":false,"cut_odom":false,"cut_tf":false}
+```
+시간은 초, `steer_offset`은 rad. `speed_gain`은 1.0이 정상이고 나머지는 0/`false`가 꺼짐이다.
+
+### `events` (관전 모드만, 변경 시)
+```json
+{"type":"events","events":[{"n":1,"kind":"jump","at":1767000000.0,"stamp":1766999999.9,"size":1.2}]}
+```
+전체 목록(최대 200개, 오래된 것부터). `at`은 보는 PC의 시각, `stamp`는 마지막 위치 메시지의 시각(없으면 `null`)이다.
+
+| `kind` | 추가 필드 |
+|---|---|
+| `lost` | `signal`: `pose` `odom` `scan` `vesc` `drive`. 0.5초 넘게 안 옴 |
+| `back` | `signal`, `gap`: 끊겨 있던 시간(초) |
+| `jump` | `size`: 튄 거리(m) |
+| `fault` / `fault_cleared` | `code`: VESC 오류 코드 |
+| `initial_pose` | `x`, `y` |
+| `mark` | |
 
 ### `topics` (변경 시)
 ```json
@@ -148,6 +171,8 @@ y = scan.pose[1] + ranges_mm[i] / 1000 * Math.sin(a)
 | `{"type":"teleop","speed":2.0,"steer":0.2}` | 직접 조종. `steer`는 rad, +가 좌회전. `car`를 넣으면 다른 차도 조종 |
 | `{"type":"start_line","x":0,"y":0,"yaw":0}` | 출발선 변경 |
 | `{"type":"clear_laps"}` | 랩과 충돌 기록 삭제 |
+| `{"type":"faults","drive_delay":0.1}` | 시뮬: 적은 항목만 바꾼다. 범위를 벗어나거나 모르는 항목이 있으면 아무것도 바꾸지 않고 에러 |
+| `{"type":"mark"}` / `clear_events` | 관전 모드: 지금 순간을 이벤트로 남김 / 이벤트 삭제 |
 | `{"type":"subscribe","topic":"/raceline"}` / `unsubscribe` | 오버레이 켜기/끄기 (클라이언트별) |
 
 ## 동작 규칙
@@ -155,5 +180,5 @@ y = scan.pose[1] + ranges_mm[i] / 1000 * Math.sin(a)
 - `teleop`은 누르는 동안 0.1초마다 보낸다. 0.4초 동안 안 오거나 연결이 끊기면 자동 정지한다. 그동안 그 차로 오는 `/drive`는 무시된다.
 - 처음, `reset`, `load_map` 뒤에는 `start`를 기다린다 (`autostart`를 켜면 기다리지 않는다). `teleop`은 기다리는 중에도 된다.
 - `place` 뒤에는 정지 상태에서 시작한다. 알고리즘이 `/drive`를 계속 보내고 있으면 바로 다시 달린다.
-- `/drive`가 끊겨도 마지막 명령은 유지된다 (`f1tenth_gym_ros`와 같다).
+- `/drive`가 끊겨도 마지막 명령은 유지된다 (`f1tenth_gym_ros`와 같다). `drive_timeout` 고장을 켜면 목표 속도가 0이 된다.
 - 일시정지 중에도 `place`, `reset`, `load_map`이 동작한다.

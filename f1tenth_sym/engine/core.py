@@ -86,6 +86,9 @@ class Simulator:
 
         self.state = np.zeros((num_cars, 7))  # x, y, steer, v, yaw, yaw rate, slip angle
         self.command = np.zeros((num_cars, 2))  # steer, speed
+        # Calibration error of the first car: what motor and servo do differs from the command.
+        self.speed_gain = 1.0
+        self.steer_offset = 0.0
         self.collision = np.zeros(num_cars, dtype=bool)
         self.scans = np.zeros((num_cars, lidar.num_beams))
         self.obstacles = {}  # id -> corners
@@ -197,6 +200,8 @@ class Simulator:
     def step(self):
         for i in range(self.num_cars):
             steer, speed = self.command[i]
+            if i == 0:
+                steer, speed = steer + self.steer_offset, speed * self.speed_gain
             old = self.state[i].copy()
             self.state[i] = step_car(old, steer, speed, self.dt, self._params)
             if self._blocked(i, self.pose(i)) and not self._blocked(i, old[[0, 1, 4]]):

@@ -30,6 +30,13 @@ f1tenth_sym:
       rate_hz: 0.0               # 0이면 gym은 100 Hz, car는 40 Hz. car에서는 실제 라이다 주기로 맞춘다
       mount: [0.275, 0.0, 0.0]   # base_link 기준 x, y, yaw. base_link는 gym에서 무게중심, car에서 뒤축
 
+    faults:                  # 실차 문제를 켠 채로 시작한다. 전부 0(속도는 1)이면 꺼짐. 실행 중에는 GUI의 Faults에서 바꾼다
+      drive_timeout: 0.0     # /drive가 이 시간(초) 동안 안 오면 목표 속도 0. 0이면 마지막 명령 유지. 실차 ackermann_mux는 0.2
+      drive_delay: 0.0       # /drive가 모터, 서보에 닿기까지의 지연 (초, 최대 0.5)
+      scan_delay: 0.0        # /scan이 늦게 나가는 시간 (초, 최대 0.5). stamp는 스캔을 찍은 시각 그대로
+      speed_gain: 1.0        # 실제 속도 / 명령 속도. speed_to_erpm_gain 오차 (0.5~1.5)
+      steer_offset: 0.0      # 조향 명령에 더해지는 서보 오차 (rad, +가 왼쪽, ±0.15)
+
     vehicle:               # f1tenth_gym의 F1TENTH 기본값
       mu: 1.0489           # 노면 마찰
       C_Sf: 4.718          # 앞 코너링 강성

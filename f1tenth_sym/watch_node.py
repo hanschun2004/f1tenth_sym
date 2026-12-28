@@ -18,6 +18,7 @@ except ImportError:  # only needed for battery and motor faults
     VescStateStamped = None
 
 from . import convert as cv
+from .events import EventLog, SIGNALS
 from .localization import Localization, seconds
 from .scan_match import refine
 from .web_node import run, WebNode
@@ -74,6 +75,7 @@ class WatchNode(WebNode):
         self.sent = None                # what reached the motor controller
         self.wish = None                # what the algorithm asks for
         self.seen = dict.fromkeys(('pose', 'odom', 'scan', 'command', 'drive', 'joystick', 'vesc'))
+        self.events = EventLog()
 
         # role -> (message type, topic, callback). Names are the f1tenth_system defaults; if
         # nobody publishes one but there is exactly one topic of that type, that one is used.
@@ -214,6 +216,7 @@ class WatchNode(WebNode):
         if self.count_subscribers('/initialpose') == 0 and not self.cartographer.running():
             raise ValueError('no localization that takes an initial pose is running')
         self.tell_localization(pose, msg.get('client'))
+        self.record('initial_pose', x=round(pose[0], 2), y=round(pose[1], 2))
 
     def refined(self, pose):
         """The pose near the clicked one where the LiDAR fits the map. MCL only corrects itself once
@@ -228,7 +231,41 @@ class WatchNode(WebNode):
                        walls, i.resolution, cv.pose2d(i.origin))
         return cv.compose(found, cv.inverse(mount)) if found else pose
 
+    # ---- events ---------------------------------------------------------
+
+    def record(self, kind, **info):
+        """Keep an event for the GUI and write it to the ROS log, which outlives the window.
+        `stamp` is the car's clock at the last position, to find the moment in a rosbag."""
+        event = self.events.add(
+            kind, at=round(time.time(), 3),
+            stamp=round(self.poses[-1][0], 3) if self.poses else None, **info)
+        text = ' '.join(f'{k}={v}' for k, v in event.items() if k not in ('n', 'kind', 'at'))
+        # Two calls on two lines: rclpy does not let one call site change its severity.
+        if kind in ('lost', 'jump', 'fault'):
+            self.get_logger().warning(f'event {kind}: {text}')
+        else:
+            self.get_logger().info(f'event {kind}: {text}')
+        self.send_events()
+
+    def send_events(self):
+        if self.hub is not None:
+            self.publish_json('events', {'type': 'events', 'events': list(self.events.events)})
+
+    def check_events(self):
+        jumps = self.where.jump_out()
+        for kind, info in self.events.check(
+                time.monotonic(), {k: self.seen[k] for k in SIGNALS}, jumps['count'],
+                jumps['size'], None if self.vesc is None else int(self.vesc.fault_code)):
+            self.record(kind, **info)
+
     # ---- commands from the GUI ------------------------------------------
+
+    def cmd_mark(self, msg):
+        self.record('mark')
+
+    def cmd_clear_events(self, msg):
+        self.events.clear()
+        self.send_events()
 
     def cmd_start_line(self, msg):
         super().cmd_start_line(msg)
@@ -312,6 +349,7 @@ class WatchNode(WebNode):
     def send_state(self):
         now = time.monotonic()
         self.seen['pose'] = self.where.heard
+        self.check_events()
         self.publish_json('state', {
             'type': 'state',
             'time': round(self.poses[-1][0] - self.first_stamp, 3) if self.poses

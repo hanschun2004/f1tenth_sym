@@ -106,7 +106,28 @@ ros2 topic pub -r 20 /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {s
 - `/tf`, `/clock` 같은 내부용이나 분류되지 않은 토픽은 목록에 바로 나오지 않는다. 위쪽 검색창에서 찾는다
 - `Path`, `Marker` 같은 타입은 맵 위에 그리고, 나머지는 값으로 보여준다. 직접 만든 메시지 타입은 GUI를 켜는 PC에도 빌드하고 `source`해야 값이 보인다
 
-### 4. 실행 옵션
+### 4. 실차 고장 재현
+
+오른쪽 **Faults**(고장 재현)에서 켠다. 전부 기본값은 꺼짐이고 **내 차**에만 적용된다. 하나라도 켜져 있으면 위쪽 상태 표시에 `Faults on`이 뜬다.
+
+| 항목 | 재현하는 상황 | 시뮬에서 하는 일 |
+|---|---|---|
+| `/drive` timeout | 알고리즘이 멈추거나 느려짐 | 정한 시간 동안 `/drive`가 없으면 목표 속도 0, 조향은 그대로. 실차 `ackermann_mux`는 0.2초 |
+| Command delay | 계산·통신 지연 | `/drive`를 정한 시간 뒤에 적용 |
+| LiDAR delay | 드라이버·통신 지연 | `/scan`을 늦게 발행. stamp는 찍은 시각 |
+| Speed error | ERPM 게인 오차 | 실제 속도 = 명령 × (1 + 오차). `topics:=car`의 `/odom`은 명령한 대로 달렸다고 잰다 |
+| Steering offset | 서보 영점 오차 | 실제 바퀴 = 명령 + 오프셋. `/odom`의 회전은 명령 조향으로 계산 |
+| Stop LiDAR scan | LiDAR 드라이버 종료, USB 빠짐 | `/scan` 발행 중단 |
+| Stop odometry | VESC 드라이버 종료 | `gym`: `/ego_racecar/odom`(과 `localization_topic`) 중단. `car`: `/odom` 중단 |
+| Stop car position TF | 위치 TF 끊김 | `gym`: `map → ego_racecar/base_link` 중단. `car`: `odom → base_link` 중단 |
+
+- 화면의 차 위치와 속도는 시뮬레이터의 진짜 값이라 odom이나 TF를 끊어도 계속 보인다. LiDAR 스캔은 끊으면 화면에서도 사라진다. 지연은 화면의 스캔에는 적용하지 않는다
+- 타임아웃은 "목표 속도 0"까지만 흉내 낸다. 실차가 관성으로 구르는지 바로 제동하는지는 VESC 설정에 따라 다르다
+- 지연과 타임아웃은 시뮬 시간 기준이고 해상도는 10 ms다
+- 매번 켠 채로 시작하려면 [config/sim.yaml](config/sim.yaml)의 `faults`에 적는다 (끊기 3개는 GUI에서만)
+- **Reset**이나 맵을 바꿔도 켜 둔 고장은 유지된다. **Turn all faults off**로 끈다
+
+### 5. 실행 옵션
 
 ```bash
 ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
@@ -145,6 +166,8 @@ ros2 launch f1tenth_sym watch.launch.py
 **실차가 켜진 네트워크에서는 `sim.launch.py`를 쓰지 않는다.** 시뮬레이터는 가짜 `/scan`, `/map`, `/tf`를 발행해서 차의 알고리즘을 속인다. 다른 노드가 `/scan`을 발행하고 있으면 시뮬레이터가 시작을 거부하고, 실행 중에 나타나면 스스로 종료한다. 그래도 `ROS_DOMAIN_ID`를 차와 다르게 두는 것이 안전하다.
 
 관전 모드도 창이 바로 열리고, 창을 닫으면 관전만 끝난다. 차에는 영향이 없다.
+
+오른쪽 **Events**(이벤트)에는 위치가 튄 것, 위치·속도·LiDAR·VESC·`/drive` 신호가 끊기고 돌아온 것, 모터 오류, 초기 위치를 잡은 것이 시각과 함께 쌓인다. 이상하다 싶을 때 **Mark this moment**를 누르면 그 순간이 남는다. 같은 내용이 터미널과 ROS 로그(`~/.ros/log`)에도 `event ...`로 찍히고, `stamp`는 마지막 위치 메시지의 차 시각이라 rosbag에서 그 장면을 찾을 때 쓴다. 목록은 최근 200개까지이고 관전을 끄면 비워진다.
 
 관전 모드에는 차를 움직이거나 멈추는 기능이 없다. 차에 보내는 것은 GUI의 **Set initial pose**로 잡은 위치 하나뿐이다. 달리는 중에 쓰면 추정 위치가 튀어서 조향도 튈 수 있으니 차를 세우고 쓴다.
 
@@ -247,7 +270,7 @@ GUI는 `web/`에 있고 빌드 과정이 없는 HTML, CSS, JS다. `web_dir:=<레
 - 타이어 힘에 상한이 없어서 고속 코너에서도 미끄러져 나가지 않는다
 - `topics:=gym`에서 `base_link`는 무게중심이다 (`f1tenth_gym_ros`와 같음). 실차와 `topics:=car`의 `base_link`는 뒤축이고, 두 점은 0.17 m 떨어져 있다
 - 스캔 한 장은 한 순간에 찍힌다. 실제 라이다는 도는 동안 차가 움직여서 고속에서 스캔이 휜다
-- 센서와 조향의 통신 지연은 없다
+- 기본값에서는 센서와 조향의 통신 지연이 없다. [실차 고장 재현](#4-실차-고장-재현)에서 넣을 수 있다
 
 ## 라이선스
 
