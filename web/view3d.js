@@ -49,7 +49,7 @@ window.View3D = class {
     const cyl = (x, y, z, r, h, k, lie) => { const m = new T.Mesh(this.round, new T.MeshLambertMaterial({ color: k, transparent: true })); m.scale.set(2 * r, 2 * r, h); if (lie) m.rotation.x = Math.PI / 2; const p = new T.Group(); p.position.set(c + x, y, z); p.add(m); g.add(p); return p; };
     for (const s of [1, -1]) cyl(-wb / 2, s * (B / 2 - 0.03), 0.052, 0.052, 0.05, dark, true);
     g.front = [1, -1].map(s => cyl(wb / 2, s * (B / 2 - 0.03), 0.052, 0.052, 0.05, dark, true));
-    if (v.lidar) { const p = cyl(v.lidar[0] - c, v.lidar[1], 0.155, 0.04, 0.06, dark); p.userData.lidar = true; } return g;
+    if (v.lidar) { box(v.lidar[0] - c, v.lidar[1], 0.0925, 0.03, 0.06, 0.065, dark); const p = cyl(v.lidar[0] - c, v.lidar[1], 0.155, 0.04, 0.06, dark); p.userData.lidar = true; } return g;
   }
   draw(list, v, w, h, dpr, bg, dotSize) {
     const T = this.T, k = this.cam, pos = [], col = [], dp = [], dc = [], px = 2 * Math.tan(Math.PI / 8) * k.d / h; let lift = 0.012, nb = 0; const live = new Set();
