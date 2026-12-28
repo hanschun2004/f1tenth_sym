@@ -1,6 +1,7 @@
 """Single-track vehicle dynamics and the speed/steering controllers.
 
-Taken from f1tenth_gym (https://github.com/f1tenth/f1tenth_gym, commit bdaec14); step_car is new.
+Taken from f1tenth_gym (https://github.com/f1tenth/f1tenth_gym, commit bdaec14); step_car and
+the grip limit of the tires are new.
 MIT License, Copyright (c) 2020 Joseph Auckley, Matthew O'Kelly, Aman Sinha, Hongrui Zheng.
 See LICENSE.f1tenth_gym.
 """
@@ -130,6 +131,18 @@ def pid_accl(speed, current_speed, max_a, max_v, min_v):
 
 
 @njit(cache=True)
+def axle_force(alpha, stiffness, mu, load):
+    """Lateral force of an axle, and how much of it is sliding (0 to 1).
+
+    Linear in the slip angle as in f1tenth_gym until it reaches mu * load, then flat.
+    """
+    demand = stiffness * alpha
+    if abs(demand) <= 1.0:
+        return mu * load * demand, 0.0
+    return mu * load * np.sign(demand), 1.0 - 1.0 / abs(demand)
+
+
+@njit(cache=True)
 def vehicle_dynamics_st(x: np.ndarray, u_init: np.ndarray, params: np.ndarray) -> np.ndarray:
     """
     Single Track Vehicle Dynamics.
@@ -164,6 +177,7 @@ def vehicle_dynamics_st(x: np.ndarray, u_init: np.ndarray, params: np.ndarray) -
                 a_max (float): maximum allowed acceleration
                 v_min (float): minimum allowed velocity
                 v_max (float): maximum allowed velocity
+                grip_limit (float): 1 to cap the tire forces at mu times the load, 0 for no cap
 
         Returns:
             f (numpy.ndarray): right hand side of differential equations
@@ -199,6 +213,7 @@ def vehicle_dynamics_st(x: np.ndarray, u_init: np.ndarray, params: np.ndarray) -
     v_max = params[15]  # maximum velocity [m/s]
     # width = params[16]  # vehicle width [m]
     # length = params[17]  # vehicle length [m]
+    grip_limit = params[18]  # 0 for the tires of f1tenth_gym, which have no limit
 
     # constraints
     u = np.array(
@@ -251,8 +266,41 @@ def vehicle_dynamics_st(x: np.ndarray, u_init: np.ndarray, params: np.ndarray) -
                 BETA_DOT,  # BETA_DOT
             ]
         )
+    elif grip_limit > 0:
+        # Velocity in the body frame, then the slip angle of each axle in its wheel frame.
+        # abs() keeps the force against the sideways motion when the car has spun round.
+        vx = V * np.cos(BETA)
+        vy = V * np.sin(BETA)
+        vy_f = vy + lf * PSI_DOT
+        alpha_f = np.arctan2(
+            vx * np.sin(DELTA) - vy_f * np.cos(DELTA),
+            np.abs(vx * np.cos(DELTA) + vy_f * np.sin(DELTA)),
+        )
+        alpha_r = np.arctan2(lr * PSI_DOT - vy, np.abs(vx))
+        # axle loads, shifted by the longitudinal acceleration
+        load_f = m * max(g * lr - ACCL * h, 0.0) / (lf + lr)
+        load_r = m * max(g * lf + ACCL * h, 0.0) / (lf + lr)
+        force_f, slide_f = axle_force(alpha_f, C_Sf, mu, load_f)
+        force_r, slide_r = axle_force(alpha_r, C_Sr, mu, load_r)
+        # A sliding tire also takes speed away, so that a car that spins comes to rest
+        # instead of going round for ever. Below the limit the motor makes up for it.
+        drag = (slide_f * force_f * np.sin(BETA - DELTA) + slide_r * force_r * np.sin(BETA)) / m
+        # the motor pushes along the car, which is against the motion once it slides backwards
+        forward = 1.0 if np.cos(BETA) >= 0 else -1.0
+        f = np.array(
+            [
+                V * np.cos(PSI + BETA),  # X_DOT
+                V * np.sin(PSI + BETA),  # Y_DOT
+                STEER_VEL,  # DELTA_DOT
+                forward * ACCL + drag,  # V_DOT
+                PSI_DOT,  # PSI_DOT
+                (lf * force_f * np.cos(DELTA) - lr * force_r) / I,  # PSI_DOT_DOT
+                (force_f * np.cos(DELTA - BETA) + force_r * np.cos(BETA)) / (m * V)
+                - PSI_DOT,  # BETA_DOT
+            ]
+        )
     else:
-        # system dynamics
+        # linear tires, as in f1tenth_gym
         glr = g * lr - ACCL * h
         glf = g * lf + ACCL * h
         f = np.array(
@@ -305,9 +353,12 @@ def step_car(state, steer, speed, dt, params):
     """
     steer = min(max(steer, params[8]), params[9])
     rate = (steer - state[2]) / dt
+    wheels = state[3]  # what the motor controller measures
+    if params[18] > 0 and state[3] >= 0.5 and np.cos(state[6]) < 0:
+        wheels = -state[3]  # spun round: the wheels turn backwards
     u = np.array([
         min(max(rate, params[10]), params[11]),
-        pid_accl(speed, state[3], params[13], params[15], params[14]),
+        pid_accl(speed, wheels, params[13], params[15], params[14]),
     ])
     k1 = vehicle_dynamics_st(state, u, params)
     k2 = vehicle_dynamics_st(state + dt * (k1 / 2), u, params)
@@ -317,9 +368,13 @@ def step_car(state, steer, speed, dt, params):
     if params[10] <= rate <= params[11]:
         out[2] = steer
     out[2] = min(max(out[2], params[8]), params[9])
+    if params[18] > 0 and 0 <= out[3] < 1.0 and np.cos(out[6]) < 0:
+        out[3] = -out[3]  # nearly stopped after a spin: from here on it is just reversing
     if out[3] < 0.5:  # the kinematic model fixes these two; do not let them drift
         lwb = params[3] + params[4]
         out[6] = np.arctan(np.tan(out[2]) * params[4] / lwb)
         out[5] = out[3] * np.cos(out[6]) * np.tan(out[2]) / lwb
     out[4] = (out[4] + np.pi) % (2 * np.pi) - np.pi
+    if params[18] > 0:  # a car that spins keeps turning, so wrap the slip angle too
+        out[6] = (out[6] + np.pi) % (2 * np.pi) - np.pi
     return out
