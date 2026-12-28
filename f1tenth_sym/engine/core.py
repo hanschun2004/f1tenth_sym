@@ -1,9 +1,10 @@
 """The simulator: cars, LiDAR and collisions on a map. No ROS and no web imports.
 
-The vehicle model is the one of f1tenth_gym (single-track, RK4). What the gym only
-approximates is exact here, so that odd driving is never caused by the simulator: steering
-settles on the command, beams hit the first wall cell, and collisions use the outline of the
-body on all sides. A collision stops the car where it touches; it can always back out.
+The vehicle model is the one of f1tenth_gym (single-track, RK4), with a grip limit on the tires.
+What the gym only approximates is exact here, so that odd driving is never caused by the
+simulator: steering settles on the command, beams hit the first wall cell, and collisions use
+the outline of the body on all sides. A collision stops the car where it touches; it can
+always back out.
 """
 from dataclasses import dataclass, fields
 import math
@@ -18,7 +19,7 @@ COLLISION_GAP = 0.005  # closer than this counts as touching
 
 @dataclass(frozen=True)
 class VehicleParams:
-    """F1TENTH car. The first 18 fields are in the order the dynamics model indexes them."""
+    """F1TENTH car. The fields are in the order the dynamics model indexes them."""
 
     mu: float = 1.0489
     C_Sf: float = 4.718
@@ -38,6 +39,7 @@ class VehicleParams:
     v_max: float = 20.0
     width: float = 0.31
     length: float = 0.58
+    grip_limit: bool = True  # False: tire forces without a limit, as in f1tenth_gym
 
     def array(self):
         return np.array([getattr(self, f.name) for f in fields(self)], dtype=np.float64)

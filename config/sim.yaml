@@ -37,8 +37,8 @@ f1tenth_sym:
       speed_gain: 1.0        # 실제 속도 / 명령 속도. speed_to_erpm_gain 오차 (0.5~1.5)
       steer_offset: 0.0      # 조향 명령에 더해지는 서보 오차 (rad, +가 왼쪽, ±0.15)
 
-    vehicle:               # f1tenth_gym의 F1TENTH 기본값
-      mu: 1.0489           # 노면 마찰
+    vehicle:               # f1tenth_gym의 F1TENTH 기본값. 값은 4.0처럼 소수점을 붙여 쓴다
+      mu: 1.0489           # 노면 마찰. 타이어 힘의 상한
       C_Sf: 4.718          # 앞 코너링 강성
       C_Sr: 5.4562         # 뒤 코너링 강성
       lf: 0.15875          # 무게중심-앞축
@@ -56,3 +56,4 @@ f1tenth_sym:
       v_max: 20.0
       width: 0.31
       length: 0.58
+      grip_limit: true     # 타이어 힘을 mu × 하중에서 막는다. false면 상한이 없는 f1tenth_gym 모델
