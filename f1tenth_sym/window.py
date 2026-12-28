@@ -10,7 +10,7 @@ import sys
 
 from PyQt5.QtCore import QSocketNotifier, Qt, QUrl
 from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWebEngineWidgets import QWebEngineView
+from PyQt5.QtWebEngineWidgets import QWebEngineProfile, QWebEngineView
 from PyQt5.QtWidgets import QApplication, QMainWindow, QShortcut
 
 
@@ -37,6 +37,8 @@ def main():
     # window manager among others. Inside a window of its own it is drawn again.
     window = QMainWindow()
     window.setWindowTitle(title)
+    # The GUI comes from this computer. A cache only kept showing the old files after an update.
+    QWebEngineProfile.defaultProfile().setHttpCacheType(QWebEngineProfile.NoCache)
     view = QWebEngineView()
     view.setContextMenuPolicy(Qt.NoContextMenu)  # no Back / Reload / View source
     window.setCentralWidget(view)
