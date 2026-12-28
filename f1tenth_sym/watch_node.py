@@ -216,8 +216,8 @@ class WatchNode(WebNode):
         self.tell_localization(pose, msg.get('client'))
 
     def refined(self, pose):
-        """The pose near the clicked one where the LiDAR fits the map. MCL does this by itself, but
-        Cartographer keeps the pose it was given while the car stands still."""
+        """The pose near the clicked one where the LiDAR fits the map. MCL only corrects itself once
+        the car drives, and Cartographer keeps the pose it was given while the car stands still."""
         s, g = self.scan, self.grid
         if s is None or g is None or not self.fresh('scan'):
             return pose

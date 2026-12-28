@@ -48,7 +48,8 @@ def tracking_frame(config):
     """The frame whose pose Cartographer works with, or None if the file is not readable here."""
     try:
         with open(config) as f:
-            m = re.search(r'^\s*(?:options\.)?tracking_frame\s*=\s*["\']([^"\']+)', f.read(), re.M)
+            text = re.sub(r'--.*', '', f.read())  # without the comments
+        m = re.search(r'\btracking_frame\s*=\s*["\']([^"\']+)', text)
     except (OSError, UnicodeDecodeError):
         m = None
     return m[1] if m else None
@@ -84,7 +85,15 @@ class Cartographer:
         if not config:
             raise ValueError('Cartographer runs on another computer. Start with '
                              'cartographer_config:=<path of its .lua file there>')
-        on_car = self.node.where.frames.on_car(tracking_frame(config) or '') or (0.0, 0.0, 0.0)
+        frame = tracking_frame(config)
+        on_car = self.node.where.frames.on_car(frame or '')
+        if on_car is None:
+            on_car = (0.0, 0.0, 0.0)
+            self.node.get_logger().warning(
+                (f"tracking_frame '{frame}' is not on /tf_static" if frame else
+                 f'cannot read tracking_frame from {config} here')
+                + f', assuming {self.node.where.frames.base}. If that is wrong, the initial pose '
+                'is off by where that frame sits on the car')
         target = cv.compose(pose, on_car)
         # Everything is looked up before the running trajectory is ended, so that a failure
         # leaves localization as it was.

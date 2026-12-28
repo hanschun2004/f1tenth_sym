@@ -133,6 +133,7 @@ ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
 | 화면이 비어 있음 | 왼쪽에서 토픽을 체크했는지 |
 | 차가 안 움직임 | **Start**를 눌렀는지, `ros2 topic hz /drive`에 값이 나오는지 |
 | 내 노드의 토픽이 안 보임 | 검색창에서 찾아보고, 두 터미널의 `ROS_DOMAIN_ID`가 같은지 |
+| 실차가 멈출 때 화면의 차가 뒤로 움직임 | 관전 모드는 위치 추정이 보낸 위치를 그대로 그린다. 이때 속도 그래프가 0이면 위치 추정이 앞서 있던 위치를 되돌린 것이다. `speed_to_erpm_gain`과 `use_pose_extrapolator`를 확인한다. 속도가 음수면 VESC가 후진으로 재고 있는 것이다 |
 | 켜자마자 `/scan` 때문에 종료됨 | 다른 시뮬레이터나 실차, rosbag이 `/scan`을 발행 중이다. 끄거나 `ROS_DOMAIN_ID`를 다르게 한다. 팀원끼리 같은 네트워크에서 각자 켤 때도 서로 다르게 둔다 |
 
 ## 관전 모드 (실차, rosbag)
@@ -149,8 +150,10 @@ ros2 launch f1tenth_sym watch.launch.py
 
 | 위치 추정 | Set initial pose가 하는 일 | 찍은 위치의 오차 |
 |---|---|---|
-| MCL (AMCL, `particle_filter`) | `/initialpose` 발행 | 달리기 시작하면 MCL이 스스로 줄인다 |
-| Cartographer | 돌던 trajectory를 끝내고 그 위치에서 새로 시작 | 보내기 전에 라이다를 맵에 맞춰 보정한다 (약 0.6 m, 20° 안에서) |
+| MCL (AMCL, `particle_filter`) | `/initialpose` 발행 | 보내기 전에 라이다를 맵에 맞춰 보정한다. 남은 오차는 달리기 시작하면 MCL이 줄인다 |
+| Cartographer | 돌던 trajectory를 끝내고 그 위치에서 새로 시작 | 보내기 전에 라이다를 맵에 맞춰 보정한다 |
+
+보정은 찍은 곳에서 약 0.6 m 안의 위치와 모든 방향을 찾는다. 앞뒤가 똑같이 생긴 복도처럼 라이다로 구분할 수 없는 곳에서는 끈 방향을 따르니 차 앞쪽으로 끈다. 라이다가 돌아간 채로 달려 있으면 그 각도가 `/tf_static`에 있어야 한다.
 
 Cartographer에서는 GUI를 켜는 PC에 `cartographer_ros_msgs`가 있어야 하고, 설정 파일(`.lua`)의 경로를 알아야 한다. 같은 PC에서 돌고 있으면 자동으로 찾는다. 차에서 돌고 있으면 **차 안의 경로**를 준다. 경로가 틀리면 Cartographer가 종료될 수 있으니 차를 켤 때 쓰는 파일과 똑같이 적는다.
 

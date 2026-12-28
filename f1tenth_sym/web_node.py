@@ -226,6 +226,7 @@ class WebNode(Node):
     def tell_localization(self, pose, client=None):
         """Give localization the base pose: on /initialpose for MCL, like the RViz button, and
         through its services for Cartographer. Returns the stamp of the message."""
+        pose = self.refined(pose)
         msg = PoseWithCovarianceStamped()
         msg.header.frame_id = 'map'
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -237,7 +238,7 @@ class WebNode(Node):
         self.initial_pub.publish(msg)
         if self.cartographer.running():
             self.asked_by = client
-            self.cartographer.set_pose(self.refined(pose))
+            self.cartographer.set_pose(pose)
         return msg.header.stamp
 
     def refined(self, pose):
