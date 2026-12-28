@@ -120,8 +120,9 @@ class Localization:
             node.create_subscription(TFMessage, '/tf', node.guard(self.on_tf), fast)
         node.create_subscription(
             TFMessage, '/tf_static', node.guard(self.on_static_tf),
+            # Reliable, or what was sent before this node started never arrives.
             QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL,
-                       reliability=ReliabilityPolicy.BEST_EFFORT))
+                       reliability=ReliabilityPolicy.RELIABLE))
 
     @staticmethod
     def links(msg):
