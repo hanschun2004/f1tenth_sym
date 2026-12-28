@@ -7,6 +7,8 @@ import json
 import math
 import os
 import queue
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -77,6 +79,7 @@ class WebNode(Node):
         self.share = get_package_share_directory('f1tenth_sym')
         self.host = self.param('host', '127.0.0.1')
         self.port = self.param('port', 8080)
+        self.window = self.param('window', True)
         self.web_dir = self.param('web_dir', '') or os.path.join(self.share, 'web')
         self.rate = self.param('gui_rate_hz', 30.0)
         self.half_width = self.param('start_line_half_width', 1.5)
@@ -409,6 +412,44 @@ class WebNode(Node):
         self.send_laps()
 
 
+class Window:
+    """Runs window.py. Closing the window ends the node; a window that fails does not."""
+
+    def __init__(self, node, loop):
+        self.log = node.get_logger()
+        self.loop = loop
+        host = '127.0.0.1' if node.host in ('', '0.0.0.0', '::') else node.host
+        self.url = f'http://[{host}]:{node.port}' if ':' in host else f'http://{host}:{node.port}'
+        self.process = None
+        if not node.window:
+            self.log.info(f'GUI: {self.url}')
+        elif not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+            self.log.warn(f'No display to open the GUI window on. Open {self.url} instead.')
+        else:
+            self.process = subprocess.Popen(
+                [sys.executable, '-m', 'f1tenth_sym.window', self.url, f'f1tenth_sym {node.MODE}'],
+                stdin=subprocess.PIPE)
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        code = self.process.wait()
+        if code == 0:
+            self.loop.add_callback(self.loop.stop)
+        else:
+            self.log.error(f'The GUI window failed (exit code {code}). Open {self.url} in a '
+                           'browser. If PyQt5 is missing: '
+                           'sudo apt install python3-pyqt5.qtwebengine')
+
+    def close(self):
+        if self.process is None:
+            return
+        self.process.stdin.close()  # tells the window to quit
+        try:
+            self.process.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+
+
 def run(node_class):
     rclpy.init()
     try:
@@ -425,8 +466,7 @@ def run(node_class):
         node.get_logger().fatal(f'Cannot listen on {node.host}:{node.port}: {e}. '
                                 'Choose another port with port:=<n>.')
         sys.exit(1)
-    node.get_logger().info(f'GUI: http://localhost:{node.port}  WebSocket: '
-                           f'ws://localhost:{node.port}/ws')
+    window = Window(node, loop)
 
     executor = SingleThreadedExecutor()
     executor.add_node(node)
@@ -444,6 +484,8 @@ def run(node_class):
         loop.start()
     except KeyboardInterrupt:
         pass
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # ros2 launch sends a second one on Ctrl+C
+    window.close()
     rclpy.try_shutdown()
     thread.join(timeout=2.0)
 

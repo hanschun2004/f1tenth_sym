@@ -10,6 +10,7 @@ from launch_ros.actions import Node
 OVERRIDES = {'map': str, 'num_agents': int, 'host': str, 'port': int, 'web_dir': str,
              'maps_dir': str, 'localization_topic': str, 'topics': str,
              'cartographer_config': str,
+             'window': lambda v: v.lower() == 'true',
              'autostart': lambda v: v.lower() == 'true'}
 
 
