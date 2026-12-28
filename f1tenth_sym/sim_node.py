@@ -18,6 +18,7 @@ from std_msgs.msg import Bool
 from tf2_msgs.msg import TFMessage
 
 from . import convert as cv
+from . import faults
 from .engine.core import LidarParams, Simulator, VehicleParams
 from .engine.maps import list_maps, load_map
 from .localization import Localization
@@ -81,6 +82,12 @@ class SimNode(WebNode):
         self.own_initial = None
         self.due = None         # clock time of the next physics step, in ns
         self.teleop = None      # (client, car, deadline)
+        self.faults = faults.update(faults.defaults(), {
+            name: float(param('faults.' + name, off))
+            for name, (off, _, _) in faults.NUMBERS.items()})
+        self.drive_queue = faults.Delay()
+        self.scan_queue = faults.Delay()
+        self.driven = 0.0       # simulation time of the last /drive that reached the car
 
         # The first opponent keeps the unsuffixed names, then opp_racecar2, 3, ...
         names = [ego] + [self.opponent_name(i) for i in range(1, num_agents)]
@@ -92,6 +99,7 @@ class SimNode(WebNode):
                                '(the first start takes longer)...')
         self.sim = Simulator(self.read_map(param('map', 'ifac_roboracer')), num_agents,
                              vehicle, lidar)
+        self.apply_faults()
         self.sim.step()  # compile everything before the clock starts
         # Fake scans must never reach a real car, so give discovery time to find one.
         while time.monotonic() - started < DISCOVERY_S:
@@ -232,6 +240,8 @@ class SimNode(WebNode):
             car.home = start
             car.source = None
             car.timer.clear()
+        self.drive_queue.clear()
+        self.scan_queue.clear()
         self.set_start_line(self.sim.starts[0])
         g = self.sim.grid
         self.get_logger().info(f"Map '{g.name}' ready")
@@ -280,6 +290,7 @@ class SimNode(WebNode):
             self.due += dt
 
     def step(self, stamp):
+        self.actuate()
         self.sim.step()
         laps_changed = False
         for car in self.cars.values():
@@ -291,6 +302,26 @@ class SimNode(WebNode):
         if laps_changed:
             self.send_laps()
         self.publish_topics(stamp)
+
+    def actuate(self):
+        """Delayed /drive commands that are due, then the timeout of the car's ackermann_mux."""
+        for speed, steer in self.drive_queue.due(self.sim.time):
+            if not (self.teleop and self.teleop[1] is self.ego):
+                self.apply_drive(self.ego, speed, steer)
+        timeout = self.faults['drive_timeout']
+        if (timeout and self.ego.source == 'drive'
+                and self.sim.time - self.driven >= timeout - 1e-9):
+            self.sim.set_command(0, 0.0, float(self.sim.command[0, 0]))
+            self.ego.source = None
+
+    def apply_faults(self):
+        """Call after self.faults changed."""
+        f = self.faults
+        self.sim.speed_gain, self.sim.steer_offset = f['speed_gain'], f['steer_offset']
+        if not f['drive_delay']:
+            self.drive_queue.clear()
+        if not f['scan_delay'] or f['cut_scan']:
+            self.scan_queue.clear()
 
     def now(self):
         return self.get_clock().now().to_msg()
@@ -308,7 +339,8 @@ class SimNode(WebNode):
             transforms += self.wheel_odometry(stamp)
         for car in self.cars.values():
             pose = self.base_pose(car.index)
-            if not (self.like_car and car is self.ego):  # the car does not know this
+            # The car itself does not know where it is, and a cut transform is not sent.
+            if not (car is self.ego and (self.like_car or self.faults['cut_tf'])):
                 transforms.append(self.transform(stamp, 'map', car.name + '/base_link', pose))
 
             _, _, _, v, _, yaw_rate, slip = self.sim.state[car.index].tolist()
@@ -320,17 +352,31 @@ class SimNode(WebNode):
             odom.twist.twist.linear.x = v * math.cos(slip)
             odom.twist.twist.linear.y = v * math.sin(slip) + yaw_rate * self.base[0]
             odom.twist.twist.angular.z = yaw_rate
-            for pub in car.odom_pubs:
+            # The first publisher is the car's own odometry, the others are how opponents see it.
+            cut = car is self.ego and self.faults['cut_odom']
+            for pub in car.odom_pubs[1 if cut and not self.like_car else 0:]:
                 pub.publish(odom)
-            if car is self.ego and self.localization_pub:
+            if car is self.ego and self.localization_pub and not cut:
                 odom.child_frame_id = 'base_link'
                 self.localization_pub.publish(odom)
 
             car.collision_pub.publish(Bool(data=car.collided))
             if scan_due:
-                car.scan_pub.publish(self.scan_msg(stamp, car))
+                self.publish_scan(stamp, car)
+        for msg in self.scan_queue.due(self.sim.time):
+            self.ego.scan_pub.publish(msg)
         if transforms:
             self.tf_pub.publish(TFMessage(transforms=transforms))
+
+    def publish_scan(self, stamp, car):
+        if car is not self.ego:
+            car.scan_pub.publish(self.scan_msg(stamp, car))
+        elif not self.faults['cut_scan']:
+            delay = self.faults['scan_delay']
+            if delay:  # the stamp stays the time of the scan, as with a slow driver
+                self.scan_queue.push(self.sim.time, delay, self.scan_msg(stamp, car))
+            else:
+                car.scan_pub.publish(self.scan_msg(stamp, car))
 
     def scan_msg(self, stamp, car):
         cfg = self.sim.lidar
@@ -346,10 +392,12 @@ class SimNode(WebNode):
 
     def wheel_odometry(self, stamp):
         """Same calculation as vesc_to_odom: motor speed and the commanded steering angle. It
-        drifts whenever the tyres slip or the steering lags, just like on the car."""
+        drifts whenever the tyres slip or the steering lags, just like on the car. A wrong
+        speed gain or steering offset is not seen here either, since both numbers come from the
+        same calibration as the commands."""
         _, _, _, v, _, _, slip = self.sim.state[0].tolist()
         p = self.sim.vehicle
-        speed = v * math.cos(slip)
+        speed = v * math.cos(slip) / self.sim.speed_gain
         speed = 0.0 if abs(speed) < 0.05 else speed
         yaw_rate = speed * math.tan(self.sim.command[0, 0]) / (p.lf + p.lr)
         x, y, yaw = self.odom
@@ -358,13 +406,16 @@ class SimNode(WebNode):
                      math.remainder(yaw + yaw_rate * dt, math.tau))
         if self.steps % 2:  # the VESC is read at 50 Hz
             return []
-        msg = Odometry()
-        msg.header.stamp = stamp
-        msg.header.frame_id, msg.child_frame_id = 'odom', 'base_link'
-        self.fill_pose(msg.pose.pose, self.odom)
-        msg.twist.twist.linear.x = speed
-        msg.twist.twist.angular.z = yaw_rate
-        self.odom_pub.publish(msg)
+        if not self.faults['cut_odom']:
+            msg = Odometry()
+            msg.header.stamp = stamp
+            msg.header.frame_id, msg.child_frame_id = 'odom', 'base_link'
+            self.fill_pose(msg.pose.pose, self.odom)
+            msg.twist.twist.linear.x = speed
+            msg.twist.twist.angular.z = yaw_rate
+            self.odom_pub.publish(msg)
+        if self.faults['cut_tf']:
+            return []
         return [self.transform(stamp, 'odom', 'base_link', self.odom)]
 
     @staticmethod
@@ -390,12 +441,22 @@ class SimNode(WebNode):
         if math.isfinite(speed) and math.isfinite(steer):
             self.sim.set_command(car.index, speed, steer)
             car.source = source
+            return True
+        return False
 
     def on_drive(self, car, msg):
         self.drives += car is self.ego
         if self.hold or self.teleop and self.teleop[1] is car:
             return  # the person at the keyboard wins
-        self.drive(car, msg.drive.speed, msg.drive.steering_angle, 'drive')
+        command = (msg.drive.speed, msg.drive.steering_angle)
+        if car is self.ego and self.faults['drive_delay']:
+            self.drive_queue.push(self.sim.time, self.faults['drive_delay'], command)
+        else:
+            self.apply_drive(car, *command)
+
+    def apply_drive(self, car, speed, steer):
+        if self.drive(car, speed, steer, 'drive') and car is self.ego:
+            self.driven = self.sim.time
 
     def on_cmd_vel(self, msg):
         z = msg.angular.z
@@ -422,8 +483,9 @@ class SimNode(WebNode):
         self.sim.place(car.index, pose)
         self.stopped(car)
 
-    @staticmethod
-    def stopped(car):
+    def stopped(self, car):
+        if car is self.ego:
+            self.drive_queue.clear()  # a command from before must not move the car again
         car.collided = False
         car.source = None
         car.timer.abort()
@@ -446,15 +508,16 @@ class SimNode(WebNode):
                 'estimate': self.estimate_out() if car is self.ego else None,
             })
         cfg = self.sim.lidar
+        scan = None if self.faults['cut_scan'] else {
+            'car': self.ego.name, 'pose': cv.pose_out(self.sim.lidar_pose(0)),
+            'mount': cv.pose_out(cfg.mount), 'angle_min': cv.num(cfg.angle_min, 6),
+            'angle_increment': cv.num(cfg.increment, 8),
+            'ranges_mm': cv.scan_ranges_mm(self.sim.scans[0], cfg.range_min, cfg.range_max)}
         self.publish_json('state', {
             'type': 'state', 'time': round(self.sim.time, 3), 'paused': self.paused,
             'hold': self.hold, 'sim': self.pace_out(), 'age': None,
             'cars': cars,
-            'scan': {'car': self.ego.name, 'pose': cv.pose_out(self.sim.lidar_pose(0)),
-                     'mount': cv.pose_out(cfg.mount), 'angle_min': cv.num(cfg.angle_min, 6),
-                     'angle_increment': cv.num(cfg.increment, 8),
-                     'ranges_mm': cv.scan_ranges_mm(self.sim.scans[0], cfg.range_min,
-                                                    cfg.range_max)},
+            'scan': scan,
             'from': self.sources(),
         }, sticky=False)
 
@@ -477,9 +540,13 @@ class SimNode(WebNode):
         self.publish_json('obstacles', {
             'type': 'obstacles', 'obstacles': list(self.obstacles.values())})
 
+    def send_faults(self):
+        self.publish_json('faults', {'type': 'faults', **self.faults})
+
     def attach(self, loop, hub):
         super().attach(loop, hub)
         self.send_obstacles()
+        self.send_faults()
 
     def sources(self):
         """The topics that carry the values in this message, by their real names."""
@@ -604,6 +671,12 @@ class SimNode(WebNode):
         self.sim.remove_obstacles(list(self.obstacles))
         self.obstacles.clear()
         self.send_obstacles()
+
+    def cmd_faults(self, msg):
+        self.faults = faults.update(
+            self.faults, {k: v for k, v in msg.items() if k not in ('type', 'client')})
+        self.apply_faults()
+        self.send_faults()
 
     def cmd_load_map(self, msg):
         if msg['name'] not in list_maps(self.maps_dir):  # also keeps paths out

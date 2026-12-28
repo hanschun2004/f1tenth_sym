@@ -30,6 +30,8 @@ const KO = {
   'No finished laps yet': '완주한 랩 없음', 'Lap': '랩', 'Time': '시간', 'Contacts': '충돌', 'best': '최고', '{0} s': '{0}초',
   'Turn rate': '회전 속도', 'Slip angle': '미끄럼각', 'Contact': '충돌', 'touching': '충돌 중', 'none': '없음', 'Driven by': '명령', 'algorithm': '알고리즘', 'keyboard': '직접 운전', 'Position signal': '위치 수신', 'LiDAR signal': 'LiDAR 수신', 'LiDAR signal lost': 'LiDAR 신호 끊김', 'LiDAR without position': 'LiDAR만 수신, 위치 없음', 'LiDAR driver only': 'LiDAR 드라이버만 실행', 'No localization is running, so the map is hidden. This is what the LiDAR sees, with the front of the car up.': '위치 추정이 실행되지 않아 맵을 숨겼습니다. 차 앞쪽을 위로 두고 LiDAR가 보는 장면입니다.', 'No localization is running. This is what the LiDAR sees, with the front of the car up.': '위치 추정이 실행되지 않았습니다. 차 앞쪽을 위로 두고 LiDAR가 보는 장면입니다.', 'Drive command signal': '주행 명령 수신', 'none yet': '아직 없음', 'lost {0} s ago': '{0}초 전 끊김', 'OK': '정상', 'Simulator speed': '시뮬 속도', '{0}× real time': '실시간의 {0}배', 'Drive command rate': '주행 명령 주기', 'Turn on the car position topic to see this.': '차 위치 토픽을 켜면 표시됩니다.',
   'Target {0}': '목표 {0}', 'off': '꺼짐', 'reversing': '후진', 'the car has no angle sensor': '실제 조향각은 재는 센서 없음', 'line: command, the car has no angle sensor': '세로선 명령, 실제 각은 센서 없음', 'joystick': '조이스틱', 'algorithm, not confirmed': '알고리즘 (전달 확인 안 됨)', 'Battery': '배터리', 'Motor fault': '모터 오류', 'Speed signal': '속도 수신', 'Motor controller signal': 'VESC 수신', 'code {0}': '코드 {0}', 'voltage too high': '전압 높음', 'voltage too low': '전압 낮음', 'motor driver': '모터 드라이버', 'too much current': '과전류', 'controller too hot': 'VESC 과열', 'motor too hot': '모터 과열', 'bar: actual, line: target': '막대 실제, 세로선 목표',
+  'Faults': '고장 재현', '/drive timeout': '/drive 타임아웃', 'Command delay': '명령 지연', 'LiDAR delay': 'LiDAR 지연', 'Speed error': '속도 오차', 'Steering offset': '조향 오프셋', 'Stop LiDAR scan': 'LiDAR 스캔 끊기', 'Stop odometry': '오도메트리 끊기', 'Stop car position TF': '차 위치 TF 끊기', 'Turn all faults off': '고장 모두 끄기', 'Faults on': '고장 켜짐',
+  'Events': '이벤트', 'Mark this moment': '지금 표시', 'Clear events': '이벤트 삭제', 'Marked': '표시', 'Signal lost: {0}': '{0} 끊김', 'Signal back: {0}, after {1} s': '{0} 복구, {1}초 만', 'position': '위치', 'speed': '속도', 'drive command': '주행 명령', 'motor controller': 'VESC', 'Position jumped {0} m': '위치가 {0} m 튐', 'Motor fault: {0}': '모터 오류: {0}', 'Motor fault cleared': '모터 오류 해제', 'Initial pose set': '초기 위치 잡음',
   '20 s ago': '20초 전', 'now': '지금', 'Actual speed (m/s)': '실제 속도 (m/s)', 'Target speed': '목표 속도', '{0} s ago · actual {1}': '{0}초 전 · 실제 {1}', ' · target {0}': ' · 목표 {0}',
   'Waiting for the car': '차 신호 기다리는 중', 'Car signal lost': '차 신호 끊김', 'Watching': '관전 중', 'Check car state': '차 상태 확인 필요', 'Simulator paused': '시뮬 일시정지', 'Ready': '출발 대기', 'Simulator running': '시뮬 실행 중', 'Simulator too slow': '시뮬이 실시간보다 느림',
   'No position for {0} s. Showing the last one.': '위치 신호가 {0}초째 들어오지 않아 마지막 위치를 표시합니다.', 'Waiting for the car. Topics appear once the stack is running.': '차 신호를 기다리는 중입니다. 풀스택을 켜면 토픽 목록이 나타납니다.', 'Check a topic on the left to show it here.': '왼쪽에서 토픽을 체크하면 여기에 하나씩 나타납니다.',
@@ -65,6 +67,7 @@ const handlers = {
     connected = true; hello = m; subscribed = new Set(); state = laps = null; trail = []; trace = []; overlays = {}; values = {}; topics = []; obstacles = []; checked.clear(); setTool(null); drawObstacles(); drawValues();
     if (m.mode === 'watch') { mapInfo = grid = null; }
     document.querySelectorAll('[data-cmd]').forEach(e => { e.hidden = !can(e.dataset.cmd); });
+    faults = null; events = []; drawFaults(); drawEvents();
     drawTopics(); drawPlace(); drawLaps(); drawCars(); drawHud();
   },
   map(m) { mapAt = performance.now(); if (!mapInfo || mapInfo.name !== m.name) trail = []; const again = mapInfo && mapInfo.name === m.name; mapInfo = m; loadMap(m, again); drawMaps(); },
@@ -88,6 +91,8 @@ const handlers = {
   overlay(m) { if (m.kind === 'values') { delete m.kind; handlers.echo({ topic: m.topic, data: m.values }); } const e = (overlays[m.topic] || {}).error; overlays[m.topic] = m; if (e !== m.error) drawTopics(); },
   echo(m) { if (!checked.has(m.topic)) return; const had = values[m.topic]; values[m.topic] = m.data; had ? fillValue(m.topic) : drawValues(); },
   obstacles(m) { obstacles = m.obstacles; drawObstacles(); },
+  faults(m) { faults = m; drawFaults(); },
+  events(m) { events = m.events; drawEvents(); },
   error(m) { say(WHY[m.message] ? T(WHY[m.message]) : T('{0} failed: {1}', m.command, m.message), true); },
 };
 const WHY = { 'that position is not on free space': 'That spot touches a wall or is off the map. Pick free space.', 'a car is there': 'A car is in the way. Pick a spot away from it.', 'an obstacle is there': 'An obstacle is in the way. Pick another spot.', 'size must be between 0.05 and 5 m': 'Obstacle sizes go from 0.05 to 5 m.' };
@@ -218,6 +223,51 @@ function drawObstacles() {
   }));
 }
 
+// ---- faults of the real car, switched on in the simulator ------------------
+// name: [slider -> server, server -> slider, text]. A slider at its middle or left end is off.
+const FAULTS = {
+  drive_timeout: [v => v, v => v, v => v ? v.toFixed(1) + ' s' : T('off')],
+  drive_delay: [v => v / 1000, v => Math.round(v * 1000), v => v ? Math.round(v * 1000) + ' ms' : T('off')],
+  scan_delay: [v => v / 1000, v => Math.round(v * 1000), v => v ? Math.round(v * 1000) + ' ms' : T('off')],
+  speed_gain: [v => 1 + v / 100, v => Math.round((v - 1) * 100), v => v !== 1 ? (v > 1 ? '+' : '') + Math.round((v - 1) * 100) + '%' : T('off')],
+  steer_offset: [v => v * Math.PI / 180, v => Math.round(v * 360 / Math.PI) / 2, v => v ? (v > 0 ? '+' : '') + (v * 180 / Math.PI).toFixed(1) + '°' : T('off')],
+};
+let faults = null;
+const faultsOn = () => faults ? Object.entries(faults).filter(([k, v]) => k !== 'type' && v !== (k === 'speed_gain' ? 1 : typeof v === 'boolean' ? false : 0)).length : 0;
+function drawFaults() {
+  document.querySelectorAll('[data-fault]').forEach(i => {
+    const k = i.dataset.fault, v = faults ? faults[k] : k === 'speed_gain' ? 1 : 0;
+    if (i.type === 'checkbox') { i.checked = !!v; return; }
+    i.value = FAULTS[k][1](v); i.previousElementSibling.textContent = FAULTS[k][2](v);
+  });
+  const n = faultsOn(); $('fault-n').textContent = n || ''; $('heal').disabled = !n;
+}
+document.querySelectorAll('[data-fault]').forEach(i => {
+  const k = i.dataset.fault;
+  i[i.type === 'checkbox' ? 'onchange' : 'oninput'] = () => send({ type: 'faults', [k]: i.type === 'checkbox' ? i.checked : FAULTS[k][0](+i.value) });
+});
+$('heal').onclick = () => send({ type: 'faults', drive_timeout: 0, drive_delay: 0, scan_delay: 0, speed_gain: 1, steer_offset: 0, cut_scan: false, cut_odom: false, cut_tf: false });
+
+// ---- events seen while watching ------------------------------------------
+const SIGNAL = { pose: 'position', odom: 'speed', scan: 'LiDAR', vesc: 'motor controller', drive: 'drive command' };
+const eventText = e => ({
+  mark: () => T('Marked'),
+  lost: () => T('Signal lost: {0}', T(SIGNAL[e.signal])),
+  back: () => T('Signal back: {0}, after {1} s', T(SIGNAL[e.signal]), e.gap.toFixed(1)),
+  jump: () => T('Position jumped {0} m', fix(e.size, 2)),
+  fault: () => T('Motor fault: {0}', T(FAULT[e.code] || 'code {0}', e.code)),
+  fault_cleared: () => T('Motor fault cleared'),
+  initial_pose: () => T('Initial pose set'),
+}[e.kind] || (() => e.kind))();
+let events = [];
+function drawEvents() {
+  $('event-n').textContent = events.length || ''; $('forget').disabled = !events.length;
+  $('events').replaceChildren(...events.slice(-50).reverse().map(e => el('li', { className: ['lost', 'jump', 'fault'].includes(e.kind) ? 'bad' : '' },
+    el('time', { textContent: new Date(e.at * 1000).toTimeString().slice(0, 8) }), el('span', { textContent: eventText(e) }))));
+}
+$('mark').onclick = () => send({ type: 'mark' });
+$('forget').onclick = () => send({ type: 'clear_events' });
+
 // ---- settings panel ---------------------------------------------------
 function drawMaps() {
   const s = $('maps'); s.textContent = '';
@@ -316,7 +366,7 @@ function drawCars() {
 }
 const slider = (id, unit) => { const i = $(id), o = $(id + '-out'), show = () => { o.textContent = cfg[id] + unit; }; i.value = cfg[id]; show(); i.oninput = () => { cfg[id] = +i.value; show(); save(); dirty = true; }; };
 slider('tele', ' m/s'); slider('trail', ' s'); slider('dot', ' px');
-document.querySelectorAll('#lang button').forEach(b => { b.onclick = () => { setTool(null); sayEnd = 0; setLang(b.dataset.lang); save(); drawTopics(); drawValues(); drawObstacles(); drawPlace(); drawLaps(); drawCars(); if (state) { runButton(); drawHud(); } dirty = true; }; });
+document.querySelectorAll('#lang button').forEach(b => { b.onclick = () => { setTool(null); sayEnd = 0; setLang(b.dataset.lang); save(); drawTopics(); drawValues(); drawObstacles(); drawPlace(); drawLaps(); drawCars(); drawFaults(); drawEvents(); if (state) { runButton(); drawHud(); } dirty = true; }; });
 $('headup').checked = cfg.headup; $('headup').onchange = e => { cfg.headup = e.target.checked; save(); dirty = true; };
 
 // ---- width of the side panels: drag the bar beside one, arrow keys, double click for the default --
@@ -673,7 +723,8 @@ function status() {
   const broken = bad || (jump && jump.ago !== null && jump.ago < 3 ? 'Position jumped' : '');
   const slow = state && state.sim && state.sim.rate !== null && state.sim.rate < 0.95;
   const ill = a && (['odom', 'scan', 'vesc'].some(k => a[k] > 0.5) || !!(state.cars[0].vesc && state.cars[0].vesc.fault)); // a sensor went silent or the motor controller reports a fault
-  if (connected) link(slow || broken && hello.mode === 'sim' && !state.paused ? [slow && T('Simulator too slow'), broken && T(broken)].filter(Boolean).join(', ') : T(hello.mode === 'watch' ? dead ? 'LiDAR signal lost' : alone ? 'LiDAR without position' : wait ? 'Waiting for the car' : lost ? 'Car signal lost' : broken || (ill ? 'Check car state' : 'Watching') : state && state.paused ? 'Simulator paused' : slow || broken ? '' : state && state.hold ? 'Ready' : 'Simulator running'), lost || dead || slow || (ill && !wait) || broken ? 'bad' : wait || state && (state.hold || state.paused) ? 'idle' : 'ok');
+  const hurt = hello && hello.mode === 'sim' && faultsOn() > 0; // so that nobody forgets a fault that is still on
+  if (connected) link((slow || broken && hello.mode === 'sim' && !state.paused ? [slow && T('Simulator too slow'), broken && T(broken)].filter(Boolean).join(', ') : T(hello.mode === 'watch' ? dead ? 'LiDAR signal lost' : alone ? 'LiDAR without position' : wait ? 'Waiting for the car' : lost ? 'Car signal lost' : broken || (ill ? 'Check car state' : 'Watching') : state && state.paused ? 'Simulator paused' : slow || broken ? '' : state && state.hold ? 'Ready' : 'Simulator running')) + (hurt ? ', ' + T('Faults on') : ''), lost || dead || slow || (ill && !wait) || broken ? 'bad' : hurt || wait || state && (state.hold || state.paused) ? 'idle' : 'ok');
   if (performance.now() < sayEnd) return;
   const text = lost ? T('No position for {0} s. Showing the last one.', a.pose.toFixed(1)) : wait && !topics.length ? T('Waiting for the car. Topics appear once the stack is running.') : local() ? T(on(source('map')) ? 'No localization is running, so the map is hidden. This is what the LiDAR sees, with the front of the car up.' : 'No localization is running. This is what the LiDAR sees, with the front of the car up.') : hello && !checked.size ? T('Check a topic on the left to show it here.') : '';
   n.hidden = !text; n.className = lost ? 'bad' : local() ? 'low' : ''; if (text && n.textContent !== text) n.textContent = text;
