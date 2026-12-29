@@ -1,7 +1,7 @@
-"""The GUI in a window of its own. Started by web_node as a separate process.
+"""The GUI in a window of its own. Started as a separate process by app.py or web_node.
 
-Exits with 0 only when the user closes the window. The node keeps our stdin open for as long
-as it lives, so the window also disappears if the node crashes or is killed.
+Exits with 0 only when the user closes the window. Whoever starts it keeps our stdin open for as
+long as it lives, so the window also disappears if that crashes or is killed.
 """
 import json
 import os

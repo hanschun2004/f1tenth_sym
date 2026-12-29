@@ -29,6 +29,7 @@ setup(
     description='F1TENTH simulator for ROS 2 with a WebSocket/HTTP interface for a browser GUI',
     license='MIT',
     entry_points={'console_scripts': [
+        'app = f1tenth_sym.app:main',
         'sim = f1tenth_sym.sim_node:main',
         'watch = f1tenth_sym.watch_node:main',
     ]},

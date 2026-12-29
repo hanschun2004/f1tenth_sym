@@ -30,6 +30,7 @@ from . import convert as cv
 from .cartographer import Cartographer
 from .laps import LapTimer
 from .server import Hub, INTERNAL as HUB_INTERNAL, make_app
+from .switch import Switch
 
 INTERNAL = set(HUB_INTERNAL)
 PROTOCOL = 1
@@ -127,6 +128,11 @@ class WebNode(Node):
         self.initial_pub = self.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
         self.cartographer = Cartographer(self, self.param('cartographer_config', ''))
         self.asked_by = None    # the browser that set the initial pose
+        self.switch = Switch.from_env(self.MODE)   # set when app.py runs us
+        if self.switch:     # it opens the window, which stays while nodes come and go
+            self.switch.send({'gui': {
+                'host': self.host, 'port': self.port, 'window': self.window,
+                'web_dir': self.web_dir, 'cartographer_config': self.cartographer.config}})
 
     def param(self, name, default):
         return self.declare_parameter(name, default).value
@@ -378,6 +384,10 @@ class WebNode(Node):
             {'type': 'error', 'command': command, 'message': text}))
 
     def run_commands(self):
+        if self.switch and self.switch.orphaned():
+            self.get_logger().fatal('The app that started this node is gone, stopping')
+            rclpy.shutdown()
+            return
         try:
             self.cartographer.poll()
         except ValueError as e:
@@ -420,23 +430,34 @@ class WebNode(Node):
         self.send_laps()
 
 
+def local_url(host, port):
+    """Where a browser on this computer finds the GUI."""
+    host = '127.0.0.1' if host in ('', '0.0.0.0', '::') else host
+    return f'http://[{host}]:{port}' if ':' in host else f'http://{host}:{port}'
+
+
+def open_window(url, title, log):
+    """Start window.py, or say where to open the GUI and return None."""
+    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+        log.warning(f'No display to open the GUI window on. Open {url} instead.')
+        return None
+    return subprocess.Popen([sys.executable, '-m', 'f1tenth_sym.window', url, title],
+                            stdin=subprocess.PIPE)
+
+
 class Window:
     """Runs window.py. Closing the window ends the node; a window that fails does not."""
 
     def __init__(self, node, loop):
         self.log = node.get_logger()
         self.loop = loop
-        host = '127.0.0.1' if node.host in ('', '0.0.0.0', '::') else node.host
-        self.url = f'http://[{host}]:{node.port}' if ':' in host else f'http://{host}:{node.port}'
+        self.url = local_url(node.host, node.port)
         self.process = None
         if not node.window:
             self.log.info(f'GUI: {self.url}')
-        elif not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
-            self.log.warn(f'No display to open the GUI window on. Open {self.url} instead.')
         else:
-            self.process = subprocess.Popen(
-                [sys.executable, '-m', 'f1tenth_sym.window', self.url, f'f1tenth_sym {node.MODE}'],
-                stdin=subprocess.PIPE)
+            self.process = open_window(self.url, f'f1tenth_sym {node.MODE}', self.log)
+        if self.process:
             threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
@@ -458,24 +479,41 @@ class Window:
             self.process.kill()
 
 
+class ForeignScan(ValueError):
+    """Something else publishes /scan on the network the simulator wants to use."""
+
+    def __init__(self, message, switch):
+        super().__init__(message)
+        self.switch = switch
+
+
 def run(node_class):
     rclpy.init()
     try:
         node = node_class()
     except (OSError, ValueError, KeyError) as e:
+        if isinstance(e, ForeignScan) and e.switch:
+            rclpy.logging.get_logger('f1tenth_sym').warning(
+                f'The simulator stays off and the watch mode comes up: {e}')
+            e.switch.ask('watch', e.switch.sim_domain, 'car_on_domain')
+            return
         rclpy.logging.get_logger('f1tenth_sym').fatal(f'Cannot start: {e}')
         sys.exit(1)
     loop = tornado.ioloop.IOLoop.current()
     hub = Hub(node.command)
     node.attach(loop, hub)
     try:
-        make_app(hub, node.web_dir, node.replay.routes() if node.replay else ()).listen(
-            node.port, address=node.host)
+        routes = list(node.replay.routes()) if node.replay else []
+        if node.switch:
+            routes += node.switch.routes(loop.stop)
+        make_app(hub, node.web_dir, routes).listen(node.port, address=node.host)
     except OSError as e:
         node.get_logger().fatal(f'Cannot listen on {node.host}:{node.port}: {e}. '
                                 'Choose another port with port:=<n>.')
         sys.exit(1)
-    window = Window(node, loop)
+    if node.switch:
+        node.switch.send({'listening': True})
+    window = None if node.switch else Window(node, loop)
 
     executor = SingleThreadedExecutor()
     executor.add_node(node)
@@ -494,7 +532,8 @@ def run(node_class):
     except KeyboardInterrupt:
         pass
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # ros2 launch sends a second one on Ctrl+C
-    window.close()
+    if window:
+        window.close()
     if node.replay:
         node.replay.close()
     rclpy.try_shutdown()
