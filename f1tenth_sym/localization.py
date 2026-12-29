@@ -95,8 +95,10 @@ class Frames:
 class Localization:
     """Follows one source and calls on_pose(stamp, base pose, message or None)."""
 
-    def __init__(self, node, base, pose_frame, default_mount, topic, on_pose, use_tf=True):
+    def __init__(self, node, base, pose_frame, default_mount, topic, on_pose, use_tf=True,
+                 clock=time.monotonic):
         self.node = node
+        self.clock = clock          # seconds; a replay gives the time of the recording
         self.frames = Frames(base)
         self.pose_frame = pose_frame
         self.default_mount = default_mount
@@ -138,7 +140,7 @@ class Localization:
             self.frames.set_fixed(parent, child, pose)
 
     def on_tf(self, msg):
-        now = time.monotonic()
+        now = self.clock()
         for parent, child, pose, stamp in self.links(msg):
             self.frames.set_moving(parent, child, pose, stamp, now)
         if self.topic:
@@ -154,7 +156,7 @@ class Localization:
         if isinstance(msg, Odometry) and not in_map and self.topic != topic:
             self.on_other(topic)
         if self.topic != topic and (
-                time.monotonic() - self.tf_heard < TF_HOLD_S or self.chosen not in ('', topic)
+                self.clock() - self.tf_heard < TF_HOLD_S or self.chosen not in ('', topic)
                 or not in_map):
             return
         self.chosen = topic
@@ -164,7 +166,7 @@ class Localization:
             return
         child = getattr(msg, 'child_frame_id', '') or self.pose_frame
         self.accept(seconds(msg.header.stamp), cv.compose(pose, cv.inverse(self.mount(child))),
-                    msg, time.monotonic(), {'topic': topic, 'frames': []})
+                    msg, self.clock(), {'topic': topic, 'frames': []})
 
     def accept(self, stamp, pose, msg, heard, source):
         if self.last:
@@ -186,13 +188,13 @@ class Localization:
         if step > reach + JUMP_M or turn > TURN_RAD_S * dt + JUMP_RAD:
             self.jumps += 1
             self.jump_size = step
-            self.jump_at = time.monotonic()
+            self.jump_at = self.clock()
 
     def jump_out(self):
         return {'count': self.jumps,
                 'size': None if self.jump_size is None else cv.num(self.jump_size, 3),
                 'ago': None if self.jump_at is None else round(
-                    time.monotonic() - self.jump_at, 1)}
+                    self.clock() - self.jump_at, 1)}
 
     def mount(self, frame_id):
         """Pose on the car of a frame named by a localization node or a LiDAR driver."""

@@ -156,6 +156,11 @@ class MarkerStore:
     def __init__(self):
         self._items = {}
 
+    def copy(self):
+        other = MarkerStore()
+        other._items = dict(self._items)
+        return other
+
     def apply(self, marker, frame, now):
         key = (marker.ns, marker.id)
         if marker.action == 3:

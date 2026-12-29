@@ -16,6 +16,7 @@
 <body>
 <header>
   <h1>f1tenth_sym</h1>
+  <nav class="seg" id="tabs" aria-label="Mode" hidden><button id="tab-sim">Simulator</button><button id="tab-replay">Rosbag replay</button></nav>
   <p id="link"><i></i><span>Connecting</span></p>
   <p id="clock">0.0 s</p>
 </header>
@@ -40,6 +41,24 @@
       </div>
       <div id="values" aria-label="Topic values"></div>
       <p id="notice" role="status" hidden></p>
+      <div id="drop" hidden>
+        <div>
+          <p class="big">Drop a rosbag folder here</p>
+          <small>The folder that ros2 bag record made. The simulator keeps running.</small>
+          <form id="rp-path"><input type="text" id="rp-input" placeholder="~/bags/my_run" aria-label="Path of the bag folder"><button>Open</button></form>
+          <p id="rp-msg" role="status"></p>
+          <button id="rp-cancel" class="quiet" hidden>Cancel</button>
+        </div>
+      </div>
+    </div>
+    <div id="timeline" hidden>
+      <div id="rp-bar">
+        <div class="seg"><button id="rp-back" aria-label="Previous frame" title="←">|◀</button><button id="rp-play" aria-label="Play" title="Space">▶</button><button id="rp-next" aria-label="Next frame" title="→">▶|</button></div>
+        <label><span>Playback speed</span><select id="rp-speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <label class="step"><span>One frame per</span><select id="rp-step"></select></label>
+        <output id="rp-pos"></output>
+      </div>
+      <div id="rp-track"><canvas id="rp-ticks"></canvas><input type="range" id="rp-seek" min="0" max="1" step="1" value="0" aria-label="Position in the recording"></div>
     </div>
     <div id="hud" hidden>
       <div class="speed"><b id="speed">–</b><span>m/s</span><small id="target">–</small></div>
@@ -64,7 +83,8 @@
       <summary>Setup</summary>
       <label class="field"><span>Map</span><select id="maps"></select></label>
       <label class="switch line" data-cmd="opponent"><span>Opponent car</span><input type="checkbox" id="opponent"></label>
-      <div class="field"><span>Place on map</span><div class="seg" id="place"></div></div>
+      <div class="field" data-cmd="place"><span>Place on map</span><div class="seg" id="place"></div></div>
+      <div class="row" data-cmd="open_bag"><button id="rp-open">Open another bag</button></div>
     </details>
     <details open data-cmd="add_obstacle">
       <summary>Obstacles <span class="count" id="obs-n"></span></summary>
@@ -117,6 +137,7 @@
 <script src="three.min.js"></script>
 <script src="ducts.js"></script>
 <script src="view3d.js"></script>
+<script src="replay.js"></script>
 <script src="gui.js"></script>
 </body>
 </html>
