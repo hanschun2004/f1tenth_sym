@@ -4,6 +4,7 @@ The only thing it tells the car is an initial pose, when someone sets one in the
 """
 from collections import deque
 import math
+import os
 import time
 
 import numpy as np
@@ -20,6 +21,7 @@ except ImportError:  # only needed for battery and motor faults
 from . import convert as cv
 from .events import EventLog, SIGNALS
 from .localization import Localization, seconds
+from .replay_web import ReplayService
 from .scan_match import refine
 from .web_node import run, WebNode
 
@@ -103,6 +105,11 @@ class WatchNode(WebNode):
         for role in self.roles:
             self.listen(role)
         self.start_timers()
+        if self.switch:     # the rosbag tab stays usable without going back to the simulator
+            self.replay = ReplayService({
+                'maps_dir': os.path.join(self.share, 'maps'), 'vehicle': self.vehicle,
+                'lidar_mount': self.where.default_mount, 'half_width': self.half_width,
+                'min_lap_m': self.min_lap_m}, self.get_logger())
 
     # ---- incoming topics ------------------------------------------------
 

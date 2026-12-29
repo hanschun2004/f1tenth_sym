@@ -73,9 +73,8 @@ addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); if
 // The GUI window knows where a dropped folder is, so nothing has to be copied. See window.py.
 window.openBagPath = path => { if (canDrop) openPath(path); };
 
-$('tab-sim').onclick = () => REPLAY && location.assign(tabURL(false));
+// mode.js runs the other two tabs
 $('tab-replay').onclick = () => REPLAY || location.assign(tabURL(true));
-$('tab-sim').setAttribute('aria-pressed', !REPLAY); $('tab-replay').setAttribute('aria-pressed', REPLAY);
 $('rp-path').onsubmit = e => { e.preventDefault(); const p = $('rp-input').value.trim(); if (p) openPath(p); };
 $('rp-cancel').onclick = () => { $('drop').hidden = true; };
 
@@ -221,5 +220,5 @@ class Replay {
   }
 }
 
-window.Rosbag = { active: REPLAY, translate: t => { T = t; }, allow: yes => { canDrop = REPLAY || yes; }, start: gui => (source = new Replay(gui)) };
+window.Rosbag = { active: REPLAY, url: tabURL, translate: t => { T = t; }, allow: yes => { canDrop = REPLAY || yes; }, start: gui => (source = new Replay(gui)) };
 })();

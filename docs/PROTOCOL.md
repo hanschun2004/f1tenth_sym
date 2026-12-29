@@ -183,9 +183,18 @@ y = scan.pose[1] + ranges_mm[i] / 1000 * Math.sin(a)
 - `/drive`가 끊겨도 마지막 명령은 유지된다 (`f1tenth_gym_ros`와 같다). `drive_timeout` 고장을 켜면 목표 속도가 0이 된다.
 - 일시정지 중에도 `place`, `reset`, `load_map`이 동작한다.
 
-## rosbag 재생 (시뮬 모드, HTTP)
+## 시뮬 ↔ 관전 전환 (HTTP)
 
-`hello.can_replay`가 `true`면 쓸 수 있다. WebSocket과 별개이고 ROS에는 아무것도 발행하지 않는다. `GET`이 아닌 요청에는 `X-Replay: 1` 헤더가 있어야 한다 (다른 웹사이트가 이 주소를 부르지 못하게). 실패하면 4xx와 `{"error": "..."}`.
+`sim.launch.py`로 켰을 때만 있다 (`app`이 시뮬 노드와 관전 노드 중 하나를 같은 포트에 띄운다). `watch.launch.py`나 `ros2 run`으로 켜면 404다.
+
+| 요청 | 내용 |
+|---|---|
+| `GET /api/mode` | `{"mode": "sim"\|"watch", "domain", "sim_domain", "run", "notice"}`. `run`은 노드가 바뀔 때마다 커진다. `notice`가 `"car_on_domain"`이면 시뮬 도메인에서 `/scan`이 보여 관전으로 열린 것 |
+| `POST /api/mode` | `{"mode": "watch", "domain": 7}` 또는 `{"mode": "sim"}`. `X-Mode: 1` 헤더가 필요하다. 응답 뒤에 지금 노드가 끝나므로 `run`이 바뀔 때까지 `GET`을 반복한다 |
+
+## rosbag 재생 (HTTP)
+
+`hello.can_replay`가 `true`면 쓸 수 있다 (시뮬 모드, 그리고 탭으로 연 관전 모드). WebSocket과 별개이고 ROS에는 아무것도 발행하지 않는다. `GET`이 아닌 요청에는 `X-Replay: 1` 헤더가 있어야 한다 (다른 웹사이트가 이 주소를 부르지 못하게). 실패하면 4xx와 `{"error": "..."}`.
 
 | 요청 | 내용 |
 |---|---|

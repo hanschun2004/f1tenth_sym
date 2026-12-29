@@ -33,7 +33,11 @@ const KO = {
   'Faults': '고장 재현', '/drive timeout': '/drive 타임아웃', 'Command delay': '명령 지연', 'LiDAR delay': 'LiDAR 지연', 'Speed error': '속도 오차', 'Steering offset': '조향 오프셋', 'Stop LiDAR scan': 'LiDAR 스캔 끊기', 'Stop odometry': '오도메트리 끊기', 'Stop car position TF': '차 위치 TF 끊기', 'Turn all faults off': '고장 모두 끄기', 'Faults on': '고장 켜짐',
   'Events': '이벤트', 'Mark this moment': '지금 표시', 'Clear events': '이벤트 삭제', 'Marked': '표시', 'Signal lost: {0}': '{0} 끊김', 'Signal back: {0}, after {1} s': '{0} 복구, {1}초 만', 'position': '위치', 'speed': '속도', 'drive command': '주행 명령', 'motor controller': 'VESC', 'Position jumped {0} m': '위치가 {0} m 튐', 'Motor fault: {0}': '모터 오류: {0}', 'Motor fault cleared': '모터 오류 해제', 'Initial pose set': '초기 위치 잡음',
   '20 s ago': '20초 전', 'now': '지금', 'Actual speed (m/s)': '실제 속도 (m/s)', 'Target speed': '목표 속도', '{0} s ago · actual {1}': '{0}초 전 · 실제 {1}', ' · target {0}': ' · 목표 {0}',
-  'Simulator': '시뮬레이터', 'Rosbag replay': 'rosbag 재생', 'Mode': '모드', 'Drop a rosbag folder here': 'rosbag 폴더를 여기에 끌어다 놓으세요', 'The folder that ros2 bag record made. The simulator keeps running.': 'ros2 bag record가 만든 폴더. 시뮬레이터는 계속 돌아갑니다.', 'Path of the bag folder': 'bag 폴더 경로', 'Open': '열기', 'Cancel': '취소', 'Reading the bag': 'bag 읽는 중', 'Copying {0}%': '복사 중 {0}%', 'Could not copy {0}': '{0} 복사 실패', 'No .db3 or .mcap file in what was dropped': '끌어다 놓은 것에 .db3나 .mcap 파일이 없습니다', 'Previous frame': '이전 프레임', 'Next frame': '다음 프레임', 'Play': '재생', 'Playback speed': '재생 속도', 'One frame per': '프레임 기준', 'Open another bag': '다른 bag 열기', 'Position in the recording': '재생 위치', 'Choose a map': '맵 선택',
+  'Simulator': '시뮬레이터', 'Rosbag replay': 'rosbag 재생', 'Mode': '모드', 'Drop a rosbag folder here': 'rosbag 폴더를 여기에 끌어다 놓으세요', 'The folder that ros2 bag record made. Replay publishes nothing to ROS.': 'ros2 bag record가 만든 폴더. 재생은 ROS에 아무것도 발행하지 않습니다.', 'Path of the bag folder': 'bag 폴더 경로', 'Open': '열기', 'Cancel': '취소', 'Reading the bag': 'bag 읽는 중', 'Copying {0}%': '복사 중 {0}%', 'Could not copy {0}': '{0} 복사 실패', 'No .db3 or .mcap file in what was dropped': '끌어다 놓은 것에 .db3나 .mcap 파일이 없습니다', 'Previous frame': '이전 프레임', 'Next frame': '다음 프레임', 'Play': '재생', 'Playback speed': '재생 속도', 'One frame per': '프레임 기준', 'Open another bag': '다른 bag 열기', 'Position in the recording': '재생 위치', 'Choose a map': '맵 선택',
+  'Watch car': '실차 관전', 'Watch the real car': '실차 관전', 'Enter the same number as on the car (Jetson). To see it there: echo $ROS_DOMAIN_ID (empty means 0)': '차(Jetson)와 같은 번호를 적으세요. 차에서 echo $ROS_DOMAIN_ID 로 확인합니다 (비어 있으면 0)', 'The simulator stops while you watch.': '관전하는 동안 시뮬레이터는 꺼집니다.', 'Connect': '연결', 'Switching the mode': '모드 바꾸는 중', 'No answer. Look at the terminal.': '응답이 없습니다. 터미널을 확인하세요.',
+  'The simulator uses ROS_DOMAIN_ID {0}, the same as the car. Turn the car off first. Start the simulator?': '시뮬레이터의 ROS_DOMAIN_ID가 {0}으로 차와 같습니다. 차를 먼저 끄세요. 시뮬레이터를 켤까요?',
+  'A car is publishing /scan on ROS_DOMAIN_ID {0}, so the simulator is off and this is the watch mode.': 'ROS_DOMAIN_ID {0}에서 차가 /scan을 발행 중이라 시뮬레이터를 끄고 관전 모드로 열었습니다.',
+  'Waiting for the car on ROS_DOMAIN_ID {0}. Topics appear once the stack is running.': 'ROS_DOMAIN_ID {0}에서 차 신호를 기다리는 중입니다. 풀스택을 켜면 토픽 목록이 나타납니다.',
   'Waiting for the car': '차 신호 기다리는 중', 'Car signal lost': '차 신호 끊김', 'Watching': '관전 중', 'Check car state': '차 상태 확인 필요', 'Simulator paused': '시뮬 일시정지', 'Ready': '출발 대기', 'Simulator running': '시뮬 실행 중', 'Simulator too slow': '시뮬이 실시간보다 느림',
   'No position for {0} s. Showing the last one.': '위치 신호가 {0}초째 들어오지 않아 마지막 위치를 표시합니다.', 'Waiting for the car. Topics appear once the stack is running.': '차 신호를 기다리는 중입니다. 풀스택을 켜면 토픽 목록이 나타납니다.', 'Check a topic on the left to show it here.': '왼쪽에서 토픽을 체크하면 여기에 하나씩 나타납니다.',
 };
@@ -63,13 +67,14 @@ function connect() {
   ws.onclose = () => { connected = false; link(T('Lost the server, reconnecting'), 'bad'); setTimeout(connect, 1000); };
 }
 const can = c => hello && hello.commands.includes(c);
-window.Rosbag.translate(T);
+window.Rosbag.translate(T); window.Mode.translate(T);
 const handlers = {
   hello(m) {
     connected = true; hello = m; subscribed = new Set(); state = laps = null; trail = []; trace = []; overlays = {}; values = {}; topics = []; obstacles = []; checked.clear(); setTool(null); drawObstacles(); drawValues();
     if (m.mode === 'watch') { mapInfo = grid = null; }
     document.querySelectorAll('[data-cmd]').forEach(e => { e.hidden = !can(e.dataset.cmd); });
     $('tabs').hidden = !(m.can_replay || m.replay); window.Rosbag.allow(!!m.can_replay);
+    window.Mode.refresh().then(i => { if (i && i.notice === 'car_on_domain' && !m.replay) { say(T('A car is publishing /scan on ROS_DOMAIN_ID {0}, so the simulator is off and this is the watch mode.', i.domain), true); sayEnd = performance.now() + 15000; } });
     faults = null; events = []; drawFaults(); drawEvents();
     drawTopics(); drawPlace(); drawLaps(); drawCars(); drawHud();
   },
@@ -427,7 +432,7 @@ function press(k, down) {
 const typing = e => /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'checkbox';
 addEventListener('keydown', e => {
   if (e.key === 'Escape') return setTool(null);
-  if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || !can('teleop')) return;
+  if (typing(e) || e.target.closest('dialog') || e.ctrlKey || e.metaKey || e.altKey || !can('teleop')) return;
   if (KEY[e.code]) { e.preventDefault(); press(KEY[e.code], true); }
   else if (e.code === 'Space' && !/BUTTON|SUMMARY|INPUT/.test(e.target.tagName)) { e.preventDefault(); if (!e.repeat) $('pause').click(); }
 });
@@ -740,7 +745,7 @@ function status() {
   if (connected && hello.replay) link(T('Rosbag replay'), 'idle');
   else if (connected) link((slow || broken && hello.mode === 'sim' && !state.paused ? [slow && T('Simulator too slow'), broken && T(broken)].filter(Boolean).join(', ') : T(hello.mode === 'watch' ? dead ? 'LiDAR signal lost' : alone ? 'LiDAR without position' : wait ? 'Waiting for the car' : lost ? 'Car signal lost' : broken || (ill ? 'Check car state' : 'Watching') : state && state.paused ? 'Simulator paused' : slow || broken ? '' : state && state.hold ? 'Ready' : 'Simulator running')) + (hurt ? ', ' + T('Faults on') : ''), lost || dead || slow || (ill && !wait) || broken ? 'bad' : hurt || wait || state && (state.hold || state.paused) ? 'idle' : 'ok');
   if (performance.now() < sayEnd) return;
-  const text = lost ? T('No position for {0} s. Showing the last one.', a.pose.toFixed(1)) : wait && !topics.length ? T('Waiting for the car. Topics appear once the stack is running.') : local() ? T(on(source('map')) ? 'No localization is running, so the map is hidden. This is what the LiDAR sees, with the front of the car up.' : 'No localization is running. This is what the LiDAR sees, with the front of the car up.') : hello && !checked.size ? T('Check a topic on the left to show it here.') : '';
+  const text = lost ? T('No position for {0} s. Showing the last one.', a.pose.toFixed(1)) : wait && !topics.length ? window.Mode.info ? T('Waiting for the car on ROS_DOMAIN_ID {0}. Topics appear once the stack is running.', window.Mode.info.domain) : T('Waiting for the car. Topics appear once the stack is running.') : local() ? T(on(source('map')) ? 'No localization is running, so the map is hidden. This is what the LiDAR sees, with the front of the car up.' : 'No localization is running. This is what the LiDAR sees, with the front of the car up.') : hello && !checked.size ? T('Check a topic on the left to show it here.') : '';
   n.hidden = !text; n.className = lost ? 'bad' : local() ? 'low' : ''; if (text && n.textContent !== text) n.textContent = text;
 }
 function frame() { status(); if (dirty) { dirty = false; draw(); drawPlot(); } requestAnimationFrame(frame); }

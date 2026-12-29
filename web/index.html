@@ -16,7 +16,7 @@
 <body>
 <header>
   <h1>f1tenth_sym</h1>
-  <nav class="seg" id="tabs" aria-label="Mode" hidden><button id="tab-sim">Simulator</button><button id="tab-replay">Rosbag replay</button></nav>
+  <nav class="seg" id="tabs" aria-label="Mode" hidden><button id="tab-sim">Simulator</button><button id="tab-replay">Rosbag replay</button><button id="tab-watch"><span>Watch car</span><span id="tab-domain"></span></button></nav>
   <p id="link"><i></i><span>Connecting</span></p>
   <p id="clock">0.0 s</p>
 </header>
@@ -44,7 +44,7 @@
       <div id="drop" hidden>
         <div>
           <p class="big">Drop a rosbag folder here</p>
-          <small>The folder that ros2 bag record made. The simulator keeps running.</small>
+          <small>The folder that ros2 bag record made. Replay publishes nothing to ROS.</small>
           <form id="rp-path"><input type="text" id="rp-input" placeholder="~/bags/my_run" aria-label="Path of the bag folder"><button>Open</button></form>
           <p id="rp-msg" role="status"></p>
           <button id="rp-cancel" class="quiet" hidden>Cancel</button>
@@ -134,10 +134,23 @@
     </details>
   </aside>
 </main>
+<dialog id="domain" aria-labelledby="domain-title">
+  <form id="domain-form">
+    <h2 id="domain-title">Watch the real car</h2>
+    <label for="domain-id">ROS_DOMAIN_ID</label>
+    <input type="number" id="domain-id" min="0" max="232" step="1" required inputmode="numeric">
+    <p>Enter the same number as on the car (Jetson). To see it there: echo $ROS_DOMAIN_ID (empty means 0)</p>
+    <p>The simulator stops while you watch.</p>
+    <p id="domain-msg" role="status"></p>
+    <div class="row"><button type="button" id="domain-cancel" class="quiet">Cancel</button><button class="go">Connect</button></div>
+  </form>
+</dialog>
+<dialog id="switching"><p role="status">Switching the mode</p></dialog>
 <script src="three.min.js"></script>
 <script src="ducts.js"></script>
 <script src="view3d.js"></script>
 <script src="replay.js"></script>
+<script src="mode.js"></script>
 <script src="gui.js"></script>
 </body>
 </html>

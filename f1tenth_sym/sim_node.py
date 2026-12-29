@@ -23,12 +23,12 @@ from .engine.core import LidarParams, Simulator, VehicleParams
 from .engine.maps import list_maps, load_map
 from .localization import Localization
 from .replay_web import ReplayService
-from .web_node import run, WebNode
+from .web_node import ForeignScan, run, WebNode
 
 TELEOP_TIMEOUT_S = 0.4
 DISCOVERY_S = 2.0
-FOREIGN_SCAN = ('another node publishes /scan. If that is the real car, use watch.launch.py; '
-                'otherwise stop it or set another ROS_DOMAIN_ID')
+FOREIGN_SCAN = ('another node publishes /scan. If that is the real car, watch it on the Watch car '
+                'tab; otherwise stop it or set another ROS_DOMAIN_ID')
 MAX_LAG_S = 0.1  # further behind than this, time is skipped instead of caught up
 OBSTACLE_M = (0.05, 5.0)
 PACE_S = 2.0  # the real time factor and the /drive rate are averages over this
@@ -108,7 +108,7 @@ class SimNode(WebNode):
                 break
             time.sleep(0.05)
         if self.count_publishers('scan'):
-            raise ValueError(FOREIGN_SCAN)
+            raise ForeignScan(FOREIGN_SCAN, self.switch)
         # On the car the map comes from map_server or SLAM, so with topics:=car it has to here.
         self.map_pub = (None if self.like_car
                         else self.create_publisher(OccupancyGrid, 'map', latched))
@@ -208,6 +208,8 @@ class SimNode(WebNode):
     def discover(self):
         if self.count_publishers('scan') > 1:  # a car joined after we started
             self.get_logger().fatal(f'Stopping: {FOREIGN_SCAN}')
+            if self.switch and not self.switch.asked:
+                self.switch.ask('watch', self.switch.sim_domain, 'car_on_domain')
             rclpy.shutdown()
             return
         super().discover()

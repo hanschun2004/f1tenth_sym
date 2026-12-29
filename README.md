@@ -5,7 +5,7 @@ ROS 2 Humble용 F1TENTH 시뮬레이터. 이 레포 하나로 동작하며 `f1te
 - 차량 동역학(single-track, RK4)은 [f1tenth_gym](https://github.com/f1tenth/f1tenth_gym)의 모델을 가져오고, 타이어 힘에 그립 한계를 넣었다. LiDAR와 충돌 판정은 정확하게 다시 만들었다
 - 토픽 이름은 `f1tenth_gym_ros`와 같아서 기존 알고리즘 노드를 그대로 쓸 수 있다. `topics:=car`로 켜면 실차 드라이버와 같은 토픽만 나와서 Cartographer 같은 위치 추정까지 시험할 수 있다
 - GUI에는 지금 실제로 발행되고 있는 토픽만 그 이름 그대로 나온다
-- 실차 주행이나 rosbag을 같은 화면으로 보는 **관전 모드**가 있다
+- 시뮬 화면의 **Watch car**(실차 관전) 탭에 Jetson의 `ROS_DOMAIN_ID`를 적으면 실차 주행을 같은 화면으로 본다
 - 시뮬 화면의 **rosbag 재생** 탭에 bag 폴더를 끌어다 놓으면 영상처럼 돌려 보고 한 프레임씩 끊어 볼 수 있다
 - 실행하면 전용 창이 바로 열린다. 2D와 3D, 영어와 한국어를 지원하고 인터넷이 없어도 된다
 
@@ -13,35 +13,68 @@ ROS 2 Humble용 F1TENTH 시뮬레이터. 이 레포 하나로 동작하며 `f1te
 알고리즘 노드 ⇄ ROS 2 토픽 ⇄ f1tenth_sym (시뮬레이터 + 웹 서버) ⇄ WebSocket ⇄ GUI 창
 ```
 
-## 다운로드와 설치
+## 설치
 
-준비물은 Ubuntu 22.04와 ROS 2 Humble이다. 처음 한 번만 아래를 순서대로 실행한다.
+준비물은 **Ubuntu 22.04**와 **ROS 2 Humble**이다. 처음 한 번만 순서대로 실행한다. 워크스페이스 경로가 다르면 `~/sim_ws`를 바꿔서 쓴다.
 
-1. 빌드 도구를 설치한다.
+**1. 빌드 도구**
 
 ```bash
 sudo apt update && sudo apt install -y git python3-colcon-common-extensions python3-rosdep
 ```
 
-2. 레포를 받는다. 이미 쓰는 워크스페이스가 있으면 그 안의 `src/`에 받아도 된다.
+**2. 레포 받기**
 
 ```bash
 mkdir -p ~/sim_ws/src && cd ~/sim_ws/src && git clone https://github.com/tenmeneat/f1tenth_sym.git
 ```
 
-3. 필요한 패키지를 설치한다. `rosdep`을 처음 쓰는 PC라면 `sudo rosdep init`을 먼저 한 번 실행한다.
+**3. 필요한 패키지** (`rosdep`을 처음 쓰는 PC라면 `sudo rosdep init`을 먼저 한 번 실행한다)
 
 ```bash
 source /opt/ros/humble/setup.bash && rosdep update && cd ~/sim_ws && rosdep install -i --from-paths src --rosdistro humble -y
 ```
 
-4. 빌드한다.
+**4. 빌드**
 
 ```bash
-cd ~/sim_ws && colcon build --symlink-install
+source /opt/ros/humble/setup.bash && cd ~/sim_ws && colcon build --symlink-install
 ```
 
-### 최신 버전으로 업데이트
+## 실행
+
+```bash
+source /opt/ros/humble/setup.bash && source ~/sim_ws/install/setup.bash && ros2 launch f1tenth_sym sim.launch.py
+```
+
+잠시 뒤 창이 열린다. 첫 실행은 코드 컴파일 때문에 10초 이상 걸릴 수 있다. 끄려면 창을 닫거나 터미널에서 `Ctrl+C`를 누른다.
+
+명령은 이것 하나이고, 창 왼쪽 위의 탭으로 모드를 고른다.
+
+| 탭 | 용도 | 하는 법 |
+|---|---|---|
+| **Simulator** (시뮬레이터) | 내 알고리즘 시험. 처음 열리는 화면 | 왼쪽에서 토픽 체크 → [알고리즘 노드](#2-내-알고리즘-연결하기) 실행 → **Start** |
+| **Rosbag replay** (rosbag 재생) | 녹화를 다시 보며 디버깅 | bag 폴더를 창에 끌어다 놓기 ([자세히](#rosbag-재생-디버깅)) |
+| **Watch car** (실차 관전) | 실차 주행 보기 | 차의 `ROS_DOMAIN_ID` 입력 → **Connect** ([아래](#실차-관전-연결)) |
+
+### 실차 관전 연결
+
+1. 차(Jetson)에서 번호를 확인한다. 비어 있으면 0이다.
+
+```bash
+echo $ROS_DOMAIN_ID
+```
+
+2. PC 터미널의 번호는 **차와 다르게** 둔다. 시뮬레이터의 가짜 센서 값이 실차에 들어가지 않게 하는 것이다. 예를 들어 차가 0이면 실행하기 전에 아래를 입력한다. 시뮬에 붙이는 알고리즘 노드의 터미널도 같은 번호여야 한다.
+
+```bash
+export ROS_DOMAIN_ID=1
+```
+
+3. PC를 차와 같은 네트워크에 연결하고 `RMW_IMPLEMENTATION`을 똑같이 맞춘다.
+4. **Watch car** 탭에 1번에서 확인한 차의 번호를 넣고 **Connect**를 누른다.
+
+## 업데이트
 
 ```bash
 source /opt/ros/humble/setup.bash && cd ~/sim_ws/src/f1tenth_sym && git pull && cd ~/sim_ws && rosdep install -i --from-paths src --rosdistro humble -y && colcon build --symlink-install
@@ -50,26 +83,12 @@ source /opt/ros/humble/setup.bash && cd ~/sim_ws/src/f1tenth_sym && git pull && 
 예전 맵이 목록에 남아 있으면 이 패키지의 빌드 결과만 지우고 다시 빌드한다.
 
 ```bash
-cd ~/sim_ws && rm -rf build/f1tenth_sym install/f1tenth_sym && colcon build --symlink-install
+source /opt/ros/humble/setup.bash && cd ~/sim_ws && rm -rf build/f1tenth_sym install/f1tenth_sym && colcon build --symlink-install
 ```
 
 ## 사용법
 
-### 1. 시뮬레이터 켜기
-
-**새 터미널을 열 때마다** 환경을 먼저 불러온다.
-
-```bash
-source /opt/ros/humble/setup.bash && source ~/sim_ws/install/setup.bash
-```
-
-```bash
-ros2 launch f1tenth_sym sim.launch.py
-```
-
-잠시 뒤 시뮬레이터 창이 열린다. 첫 실행은 코드 컴파일 때문에 10초 이상 걸릴 수 있다. 창을 닫으면 시뮬레이터도 꺼진다. 터미널에서 `Ctrl+C`를 눌러도 된다.
-
-### 2. 화면에서 보기
+### 1. 화면에서 보기
 
 처음에는 빈 화면이다. 왼쪽에서 볼 토픽을 체크한다. 보통 `/map`, `/scan`, `/ego_racecar/odom`부터 켠다.
 
@@ -84,7 +103,7 @@ ros2 launch f1tenth_sym sim.launch.py
 | 패널 너비 | 패널 옆 세로 막대를 끈다. 두 번 누르면 기본값 (창 너비 1080px 이상) |
 | 한국어로 보기 | 오른쪽 아래 **Display**의 **Language** |
 
-### 3. 내 알고리즘 연결하기
+### 2. 내 알고리즘 연결하기
 
 시뮬레이터를 켠 채로 다른 터미널에서 평소처럼 알고리즘 노드를 실행하고, GUI에서 **Start**를 누른다. 차는 **Start** 전까지 `/drive`를 무시한다.
 
@@ -107,7 +126,7 @@ ros2 topic pub -r 20 /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {s
 - `/tf`, `/clock` 같은 내부용이나 분류되지 않은 토픽은 목록에 바로 나오지 않는다. 위쪽 검색창에서 찾는다
 - `Path`, `Marker` 같은 타입은 맵 위에 그리고, 나머지는 값으로 보여준다. 직접 만든 메시지 타입은 GUI를 켜는 PC에도 빌드하고 `source`해야 값이 보인다
 
-### 4. 실차 고장 재현
+### 3. 실차 고장 재현
 
 오른쪽 **Faults**(고장 재현)에서 켠다. 전부 기본값은 꺼짐이고 **내 차**에만 적용된다. 하나라도 켜져 있으면 위쪽 상태 표시에 `Faults on`이 뜬다.
 
@@ -128,7 +147,7 @@ ros2 topic pub -r 20 /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {s
 - 매번 켠 채로 시작하려면 [config/sim.yaml](config/sim.yaml)의 `faults`에 적는다 (끊기 3개는 GUI에서만)
 - **Reset**이나 맵을 바꿔도 켜 둔 고장은 유지된다. **Turn all faults off**로 끈다
 
-### 5. 우리 차 제원 넣기
+### 4. 우리 차 제원 넣기
 
 레포 안의 `config/sim.yaml`을 직접 고치면 업데이트할 때 충돌한다. 복사해서 고치고 `config`로 지정한다.
 
@@ -172,7 +191,7 @@ ros2 launch f1tenth_sym sim.launch.py config:=$HOME/my_car.yaml
 
 관전 모드에서 그리는 차 크기는 [config/watch.yaml](config/watch.yaml)의 `vehicle`에 따로 있다.
 
-### 6. 실행 옵션
+### 5. 실행 옵션
 
 ```bash
 ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
@@ -188,7 +207,7 @@ ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
 | `port` | `8080` | GUI가 쓰는 포트 |
 | `host` | `127.0.0.1` | `0.0.0.0`이면 다른 PC에서도 `http://<이 PC의 IP>:8080`으로 열 수 있다. 인증이 없어서 같은 네트워크의 누구나 조작할 수 있다 |
 
-`web_dir`, `maps_dir`, `localization_topic`, `cartographer_config`, `config`도 있다. 전체 설정은 [config/sim.yaml](config/sim.yaml)에 있다.
+`web_dir`, `maps_dir`, `localization_topic`, `cartographer_config`, `config`, `watch_config`도 있다. 전체 설정은 [config/sim.yaml](config/sim.yaml)에 있다.
 
 ### 안 될 때
 
@@ -200,7 +219,7 @@ ros2 launch f1tenth_sym sim.launch.py num_agents:=2 autostart:=true
 | 차가 안 움직임 | **Start**를 눌렀는지, `ros2 topic hz /drive`에 값이 나오는지 |
 | 내 노드의 토픽이 안 보임 | 검색창에서 찾아보고, 두 터미널의 `ROS_DOMAIN_ID`가 같은지 |
 | 실차가 멈출 때 화면의 차가 뒤로 움직임 | 관전 모드는 위치 추정이 보낸 위치를 그대로 그린다. 이때 속도 그래프가 0이면 위치 추정이 앞서 있던 위치를 되돌린 것이다. `speed_to_erpm_gain`과 `use_pose_extrapolator`를 확인한다. 속도가 음수면 VESC가 후진으로 재고 있는 것이다 |
-| 켜자마자 `/scan` 때문에 종료됨 | 다른 시뮬레이터나 실차, rosbag이 `/scan`을 발행 중이다. 끄거나 `ROS_DOMAIN_ID`를 다르게 한다. 팀원끼리 같은 네트워크에서 각자 켤 때도 서로 다르게 둔다 |
+| 시뮬 대신 관전 모드로 열림 | 다른 시뮬레이터나 실차, rosbag이 `/scan`을 발행 중이다. 끄거나 `ROS_DOMAIN_ID`를 다르게 한다. 팀원끼리 같은 네트워크에서 각자 켤 때도 서로 다르게 둔다 |
 
 ## rosbag 재생 (디버깅)
 
@@ -232,13 +251,15 @@ ros2 bag record -o ~/bags/run1 /scan /drive /odom /tf /tf_static /map /ackermann
 
 ## 관전 모드 (실차, rosbag)
 
-```bash
-ros2 launch f1tenth_sym watch.launch.py
-```
+따로 켜는 명령은 없다. 연결 순서는 [실차 관전 연결](#실차-관전-연결)에 있다.
 
-**실차가 켜진 네트워크에서는 `sim.launch.py`를 쓰지 않는다.** 시뮬레이터는 가짜 `/scan`, `/map`, `/tf`를 발행해서 차의 알고리즘을 속인다. 다른 노드가 `/scan`을 발행하고 있으면 시뮬레이터가 시작을 거부하고, 실행 중에 나타나면 스스로 종료한다. 그래도 `ROS_DOMAIN_ID`를 차와 다르게 두는 것이 안전하다.
+- 관전하는 동안 시뮬레이터는 꺼진다. **Simulator** 탭을 누르면 처음 상태로 다시 켜진다 (차 위치, 장애물, 랩 기록은 남지 않는다)
+- 시뮬레이터는 터미널의 `ROS_DOMAIN_ID`를 쓰고, 관전은 탭에 적은 번호를 쓴다. 터미널의 설정은 바뀌지 않는다
+- 시뮬레이터는 가짜 `/scan`, `/map`, `/tf`를 발행해서 같은 번호의 차를 속인다. 같은 번호에서 `/scan`이 보이면 시뮬레이터 대신 관전 모드로 열리고, 시뮬 중에 나타나면 관전 모드로 넘어간다. `/scan`이 아직 안 나오는 차는 이렇게 걸러지지 않는다
+- 관전할 때는 `ROS_LOCALHOST_ONLY=1`이 설정돼 있어도 끄고 연결한다
+- 창을 닫으면 프로그램이 끝난다. 차에는 영향이 없다
 
-관전 모드도 창이 바로 열리고, 창을 닫으면 관전만 끝난다. 차에는 영향이 없다.
+관전만 하는 `ros2 launch f1tenth_sym watch.launch.py`도 그대로 있다. 아래의 `cartographer_config`, `pose_topic` 같은 인자를 명령으로 줄 때 쓴다. 탭으로 관전할 때 관전 설정을 바꾸려면 [config/watch.yaml](config/watch.yaml)을 복사해 고치고 `watch_config:=<파일>`로 켠다.
 
 오른쪽 **Events**(이벤트)에는 위치가 튄 것, 위치·속도·LiDAR·VESC·`/drive` 신호가 끊기고 돌아온 것, 모터 오류, 초기 위치를 잡은 것이 시각과 함께 쌓인다. 이상하다 싶을 때 **Mark this moment**를 누르면 그 순간이 남는다. 같은 내용이 터미널과 ROS 로그(`~/.ros/log`)에도 `event ...`로 찍히고, `stamp`는 마지막 위치 메시지의 차 시각이라 rosbag에서 그 장면을 찾을 때 쓴다. 목록은 최근 200개까지이고 관전을 끄면 비워진다.
 
@@ -259,7 +280,7 @@ ros2 launch f1tenth_sym watch.launch.py cartographer_config:=/차/안의/경로/
 
 라이다 드라이버만 켜도 된다. 위치 추정이 없으면 차 앞쪽을 위로 두고 라이다가 보는 그대로 그린다. 차가 맵의 어디에 있는지 모르는 상태라 맵은 숨긴다.
 
-- 보는 PC의 `ROS_DOMAIN_ID`와 `RMW_IMPLEMENTATION`을 차와 똑같이 맞춘다
+- `watch.launch.py`로 켤 때는 보는 PC의 `ROS_DOMAIN_ID`와 `RMW_IMPLEMENTATION`을 차와 똑같이 맞춘다
 - 위치: `/tf`의 `map → … → base_link`를 따라간다. Cartographer, AMCL, slam_toolbox, `particle_filter`가 모두 이렇게 보낸다. TF가 없으면 `map` 프레임의 `Odometry`나 `PoseWithCovarianceStamped`를 찾아 쓰고, `pose_topic`을 주면 그 토픽만 쓴다
 - 구독: `/odom`(실제 속도), `/scan`, `/ackermann_cmd`(차에 들어간 명령), `/drive`, `/teleop`, `/sensors/core`(배터리, 모터 오류), `/map`, `/tf_static`. `/scan`, `/map`, `/drive`, `/odom`이 없고 같은 타입의 토픽이 하나뿐이면 그것을 쓴다. 여러 개라 고를 수 없으면 `odom_topic`, `scan_topic`, `command_topic`, `drive_topic`, `map_topic` 인자로 정한다. 나머지는 [config/watch.yaml](config/watch.yaml)
 - 실차에서는 정답 위치를 아무도 모른다. 위치 추정이 깨졌는지는 위치가 튄 횟수, 끊긴 시간, 라이다가 맵과 맞는 비율로 판단한다. 똑같이 생긴 복도로 잘못 잡히면 라이다도 맞아 보일 수 있다
@@ -347,7 +368,7 @@ GUI는 `web/`에 있고 빌드 과정이 없는 HTML, CSS, JS다. `web_dir:=<레
 - 후진에는 그립 한계가 없다
 - `topics:=gym`에서 `base_link`는 무게중심이다 (`f1tenth_gym_ros`와 같음). 실차와 `topics:=car`의 `base_link`는 뒤축이고, 두 점은 0.17 m 떨어져 있다
 - 스캔 한 장은 한 순간에 찍힌다. 실제 라이다는 도는 동안 차가 움직여서 고속에서 스캔이 휜다
-- 기본값에서는 센서와 조향의 통신 지연이 없다. [실차 고장 재현](#4-실차-고장-재현)에서 넣을 수 있다
+- 기본값에서는 센서와 조향의 통신 지연이 없다. [실차 고장 재현](#3-실차-고장-재현)에서 넣을 수 있다
 
 ## 라이선스
 

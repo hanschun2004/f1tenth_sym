@@ -1,4 +1,5 @@
-"""Start the simulator. Arguments left empty fall back to the config file."""
+"""Start the simulator, with the watch mode one tab away. Arguments left empty fall back to the
+config file."""
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -17,13 +18,15 @@ OVERRIDES = {'map': str, 'num_agents': int, 'host': str, 'port': int, 'web_dir':
 def start(context):
     given = {name: LaunchConfiguration(name).perform(context) for name in OVERRIDES}
     overrides = {name: OVERRIDES[name](value) for name, value in given.items() if value}
-    return [Node(package='f1tenth_sym', executable='sim', name='f1tenth_sym', output='screen',
+    return [Node(package='f1tenth_sym', executable='app', name='f1tenth_sym', output='screen',
+                 arguments=[LaunchConfiguration('watch_config').perform(context)],
                  parameters=[LaunchConfiguration('config').perform(context), overrides])]
 
 
 def generate_launch_description():
-    config = os.path.join(get_package_share_directory('f1tenth_sym'), 'config', 'sim.yaml')
+    folder = os.path.join(get_package_share_directory('f1tenth_sym'), 'config')
     return LaunchDescription(
-        [DeclareLaunchArgument('config', default_value=config)]
+        [DeclareLaunchArgument('config', default_value=os.path.join(folder, 'sim.yaml')),
+         DeclareLaunchArgument('watch_config', default_value=os.path.join(folder, 'watch.yaml'))]
         + [DeclareLaunchArgument(name, default_value='') for name in OVERRIDES]
         + [OpaqueFunction(function=start)])
