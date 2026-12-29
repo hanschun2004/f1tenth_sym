@@ -33,6 +33,7 @@ const KO = {
   'Faults': '고장 재현', '/drive timeout': '/drive 타임아웃', 'Command delay': '명령 지연', 'LiDAR delay': 'LiDAR 지연', 'Speed error': '속도 오차', 'Steering offset': '조향 오프셋', 'Stop LiDAR scan': 'LiDAR 스캔 끊기', 'Stop odometry': '오도메트리 끊기', 'Stop car position TF': '차 위치 TF 끊기', 'Turn all faults off': '고장 모두 끄기', 'Faults on': '고장 켜짐',
   'Events': '이벤트', 'Mark this moment': '지금 표시', 'Clear events': '이벤트 삭제', 'Marked': '표시', 'Signal lost: {0}': '{0} 끊김', 'Signal back: {0}, after {1} s': '{0} 복구, {1}초 만', 'position': '위치', 'speed': '속도', 'drive command': '주행 명령', 'motor controller': 'VESC', 'Position jumped {0} m': '위치가 {0} m 튐', 'Motor fault: {0}': '모터 오류: {0}', 'Motor fault cleared': '모터 오류 해제', 'Initial pose set': '초기 위치 잡음',
   '20 s ago': '20초 전', 'now': '지금', 'Actual speed (m/s)': '실제 속도 (m/s)', 'Target speed': '목표 속도', '{0} s ago · actual {1}': '{0}초 전 · 실제 {1}', ' · target {0}': ' · 목표 {0}',
+  'Simulator': '시뮬레이터', 'Rosbag replay': 'rosbag 재생', 'Mode': '모드', 'Drop a rosbag folder here': 'rosbag 폴더를 여기에 끌어다 놓으세요', 'The folder that ros2 bag record made. The simulator keeps running.': 'ros2 bag record가 만든 폴더. 시뮬레이터는 계속 돌아갑니다.', 'Path of the bag folder': 'bag 폴더 경로', 'Open': '열기', 'Cancel': '취소', 'Reading the bag': 'bag 읽는 중', 'Copying {0}%': '복사 중 {0}%', 'Could not copy {0}': '{0} 복사 실패', 'No .db3 or .mcap file in what was dropped': '끌어다 놓은 것에 .db3나 .mcap 파일이 없습니다', 'Previous frame': '이전 프레임', 'Next frame': '다음 프레임', 'Play': '재생', 'Playback speed': '재생 속도', 'One frame per': '프레임 기준', 'Open another bag': '다른 bag 열기', 'Position in the recording': '재생 위치', 'Choose a map': '맵 선택',
   'Waiting for the car': '차 신호 기다리는 중', 'Car signal lost': '차 신호 끊김', 'Watching': '관전 중', 'Check car state': '차 상태 확인 필요', 'Simulator paused': '시뮬 일시정지', 'Ready': '출발 대기', 'Simulator running': '시뮬 실행 중', 'Simulator too slow': '시뮬이 실시간보다 느림',
   'No position for {0} s. Showing the last one.': '위치 신호가 {0}초째 들어오지 않아 마지막 위치를 표시합니다.', 'Waiting for the car. Topics appear once the stack is running.': '차 신호를 기다리는 중입니다. 풀스택을 켜면 토픽 목록이 나타납니다.', 'Check a topic on the left to show it here.': '왼쪽에서 토픽을 체크하면 여기에 하나씩 나타납니다.',
 };
@@ -53,7 +54,7 @@ function setLang(l) {
 let topicsAt = '', hello = null, mapInfo = null, grid = null, state = null, laps = null, topics = [], overlays = {}, connected = false, dirty = true;
 let trail = [], trace = [], tool = null, drag = null, ghost = null, obstacles = [], values = {}, view = '2d', v3 = null;
 const checked = new Set(); // topics the user turned on; empty at every start
-let send = () => {};
+let send = () => {}, rosbag = null; // rosbag: the player of the replay tab, see replay.js
 function link(text, cls) { $('link').className = cls; $('link').lastChild.textContent = text; }
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -62,11 +63,13 @@ function connect() {
   ws.onclose = () => { connected = false; link(T('Lost the server, reconnecting'), 'bad'); setTimeout(connect, 1000); };
 }
 const can = c => hello && hello.commands.includes(c);
+window.Rosbag.translate(T);
 const handlers = {
   hello(m) {
     connected = true; hello = m; subscribed = new Set(); state = laps = null; trail = []; trace = []; overlays = {}; values = {}; topics = []; obstacles = []; checked.clear(); setTool(null); drawObstacles(); drawValues();
     if (m.mode === 'watch') { mapInfo = grid = null; }
     document.querySelectorAll('[data-cmd]').forEach(e => { e.hidden = !can(e.dataset.cmd); });
+    $('tabs').hidden = !(m.can_replay || m.replay); window.Rosbag.allow(!!m.can_replay);
     faults = null; events = []; drawFaults(); drawEvents();
     drawTopics(); drawPlace(); drawLaps(); drawCars(); drawHud();
   },
@@ -83,7 +86,8 @@ const handlers = {
     while (trace.length && trace[0][0] < m.time - 21) trace.shift();
     const first = !state || state.cars.length !== m.cars.length;
     if (m.scan && m.scan.mount) lidarAt = m.scan.mount; const key = JSON.stringify([m.from, m.cars.map(c => c.estimate ? c.estimate.from : 0)]), moved = key !== topicsAt; topicsAt = key;
-    state = m; if (moved) drawTopics(); runButton(); if (first) drawPlace();
+    if (m.history) { trail = m.history.trail; trace = m.history.trace; } // a replay can jump, so it brings its own past
+    state = m; if (moved) { drawTopics(); drawValues(); } runButton(); if (first) drawPlace();
     drawHud();
   },
   laps(m) { laps = m; drawLaps(); },
@@ -138,10 +142,10 @@ function sortTopics(all) {
 // Three ways to show a topic:
 // from the state message, as an overlay (types the server converts), or as a card with its values.
 const poseTopics = () => [ownPose()], OPP = () => state ? state.cars.slice(1).flatMap((c, i) => [oppPose(i + 1), `/${state.cars[0].id}/opp_odom${i ? i + 2 : ''}`]) : [];
-const fromState = t => !!t && ([source('scan'), source('map'), source('drive'), source('command'), ownPose(), estTopic()].includes(t) || (hello && hello.mode === 'sim' && OPP().includes(t)));
+const fromState = t => !!t && ([source('scan'), source('map'), source('drive'), source('command'), ownPose(), estTopic()].includes(t) || (hello && (hello.mode === 'sim' || hello.replay) && OPP().includes(t)));
 const DRAWN = /^(OccupancyGrid|Path|Marker|MarkerArray|PoseArray|PoseStamped|PointStamped|PointCloud2|LaserScan)$/;
 const isValue = t => !fromState(t.topic) && !DRAWN.test(kind(t));
-const on = name => !!name && checked.has(name), anyOn = list => list.some(on), mapOn = () => source('map') || !hello || hello.mode !== 'sim' ? on(source('map')) : checked.size > 0, onDrive = () => on(source('drive')) || on(source('command'));
+const on = name => !!name && checked.has(name), anyOn = list => list.some(on), mapOn = () => hello && hello.replay && mapInfo && mapInfo.name !== '(rosbag)' ? true : source('map') || !hello || hello.mode !== 'sim' ? on(source('map')) : checked.size > 0, onDrive = () => on(source('drive')) || on(source('command'));
 const PALETTE = ['#0a8f6a', '#c2306b', '#2589a3', '#8250df', '#b07600'], tinted = t => t.topic === estTopic() && hello.mode === 'sim' || /^(Path|Pose|Point|LaserScan)/.test(kind(t)) && !fromState(t.topic);
 const colorOf = topic => cfg.colors[topic] || PALETTE[Math.max(0, topics.filter(tinted).findIndex(t => t.topic === topic)) % PALETTE.length];
 const open = new Set(['Driving state', 'Sensors and map']); let find = '';
@@ -258,12 +262,17 @@ const eventText = e => ({
   fault: () => T('Motor fault: {0}', T(FAULT[e.code] || 'code {0}', e.code)),
   fault_cleared: () => T('Motor fault cleared'),
   initial_pose: () => T('Initial pose set'),
+  collision: () => T('Contact'),
 }[e.kind] || (() => e.kind))();
 let events = [];
 function drawEvents() {
   $('event-n').textContent = events.length || ''; $('forget').disabled = !events.length;
-  $('events').replaceChildren(...events.slice(-50).reverse().map(e => el('li', { className: ['lost', 'jump', 'fault'].includes(e.kind) ? 'bad' : '' },
-    el('time', { textContent: new Date(e.at * 1000).toTimeString().slice(0, 8) }), el('span', { textContent: eventText(e) }))));
+  $('events').replaceChildren(...events.slice(rosbag ? 0 : -50).reverse().map(e => {
+    const li = el('li', { className: ['lost', 'jump', 'fault', 'collision'].includes(e.kind) ? 'bad' : '' },
+      el('time', { textContent: rosbag ? e.t.toFixed(1) + ' s' : new Date(e.at * 1000).toTimeString().slice(0, 8) }), el('span', { textContent: eventText(e) }));
+    if (rosbag) { li.dataset.t = e.t; li.onclick = () => { rosbag.pause(); rosbag.seek(e.t + 1e-6); }; }
+    return li;
+  }));
 }
 $('mark').onclick = () => send({ type: 'mark' });
 $('forget').onclick = () => send({ type: 'clear_events' });
@@ -297,7 +306,7 @@ function setTool(name) {
 function drawLaps() {
   const box = $('laps'); box.textContent = '';
   const mine = laps && laps.cars[0].laps; if (!mine || !mine.length) { box.append(el('p', { className: 'empty', textContent: T('No finished laps yet') })); return; }
-  const best = Math.min(...mine.map(l => l.time)), hits = hello.mode === 'sim';
+  const best = Math.min(...mine.map(l => l.time)), hits = hello.mode === 'sim' || !!hello.replay;
   const head = el('tr', {}, el('th', { textContent: T('Lap') }), el('th', { textContent: T('Time') })); if (hits) head.append(el('th', { textContent: T('Contacts') }));
   const t = el('table', {}, head);
   mine.slice(-8).reverse().forEach(l => {
@@ -334,9 +343,10 @@ function fitOf(s, g, R, [ox, oy, oa], finished) {
   }
   return n0 > 20 ? fits / all : null;
 }
-setInterval(() => {
-  const s = state && state.scan; match = s && grid && mapInfo && state.cars[0].pose ? fitOf(s, grid.levels[0], mapInfo.resolution, mapInfo.origin, performance.now() - mapAt > 5000) : null; // SLAM keeps sending new maps
-}, 250);
+function measure() {
+  const s = state && state.scan; match = s && grid && mapInfo && state.cars[0].pose ? fitOf(s, grid.levels[0], mapInfo.resolution, mapInfo.origin, !!rosbag || performance.now() - mapAt > 5000) : null; // SLAM keeps sending new maps
+}
+setInterval(measure, 250);
 const FAULT = { 1: 'voltage too high', 2: 'voltage too low', 3: 'motor driver', 4: 'too much current', 5: 'controller too hot', 6: 'motor too hot' };
 function drawCars() {
   const box = $('cars'); const rows = [];
@@ -345,7 +355,9 @@ function drawCars() {
     if (!anyOn(i ? OPP() : poseTopics())) return;
     add(T(i ? 'Opponent' : 'My car'), fix(c.speed, 1) + ' m/s', 'car');
     add(T('Turn rate'), fix(c.yaw_rate, 2) + ' rad/s');
-    if (hello.mode === 'sim') { add(T('Slip angle'), deg(c.slip)); add(T('Contact'), T(c.collision ? 'touching' : 'none'), c.collision ? 'bad' : ''); }
+    if (hello.mode === 'sim' || c.slip !== null) add(T('Slip angle'), deg(c.slip));
+    if (hello.mode === 'sim' || c.collision !== null) add(T('Contact'), T(c.collision ? 'touching' : 'none'), c.collision ? 'bad' : '');
+    if (hello.replay && c.command.speed !== null) add(T('Drive command'), `${c.command.speed.toFixed(2)} m/s, ${fix(c.command.steer, 3)} rad`); // exact numbers, to compare frames
     add(T('Driven by'), T({ drive: c.command.applied === false ? 'algorithm, not confirmed' : 'algorithm', teleop: 'keyboard', joystick: 'joystick' }[c.command.source] || 'none'));
     if (c.vesc) { add(T('Battery'), c.vesc.voltage === null ? '–' : c.vesc.voltage.toFixed(1) + ' V'); add(T('Motor fault'), c.vesc.fault ? T(FAULT[c.vesc.fault] || 'code {0}', c.vesc.fault) : T('none'), c.vesc.fault ? 'bad' : ''); }
   });
@@ -440,7 +452,8 @@ function drawHud() {
   if (now !== null) { $('steer-now').style.left = Math.min(50, x(now)) + '%'; $('steer-now').style.width = Math.abs(x(now) - 50) + '%'; }
   if (cmd !== null) $('steer-cmd').style.left = x(cmd) + '%';
   put('lap-now', fix(c.lap.current, 1)); put('lap-last', fix(c.lap.last, 2)); put('lap-best', fix(c.lap.best, 2));
-  if (performance.now() - carsAt > 200) { carsAt = performance.now(); drawCars(); }
+  // Live values pass by 30 times a second. A replay stands still, so its panel must be of this frame.
+  if (rosbag) { measure(); drawCars(); } else if (performance.now() - carsAt > 200) { carsAt = performance.now(); drawCars(); }
 }
 
 // ---- colours ----------------------------------------------------------
@@ -724,7 +737,8 @@ function status() {
   const slow = state && state.sim && state.sim.rate !== null && state.sim.rate < 0.95;
   const ill = a && (['odom', 'scan', 'vesc'].some(k => a[k] > 0.5) || !!(state.cars[0].vesc && state.cars[0].vesc.fault)); // a sensor went silent or the motor controller reports a fault
   const hurt = hello && hello.mode === 'sim' && faultsOn() > 0; // so that nobody forgets a fault that is still on
-  if (connected) link((slow || broken && hello.mode === 'sim' && !state.paused ? [slow && T('Simulator too slow'), broken && T(broken)].filter(Boolean).join(', ') : T(hello.mode === 'watch' ? dead ? 'LiDAR signal lost' : alone ? 'LiDAR without position' : wait ? 'Waiting for the car' : lost ? 'Car signal lost' : broken || (ill ? 'Check car state' : 'Watching') : state && state.paused ? 'Simulator paused' : slow || broken ? '' : state && state.hold ? 'Ready' : 'Simulator running')) + (hurt ? ', ' + T('Faults on') : ''), lost || dead || slow || (ill && !wait) || broken ? 'bad' : hurt || wait || state && (state.hold || state.paused) ? 'idle' : 'ok');
+  if (connected && hello.replay) link(T('Rosbag replay'), 'idle');
+  else if (connected) link((slow || broken && hello.mode === 'sim' && !state.paused ? [slow && T('Simulator too slow'), broken && T(broken)].filter(Boolean).join(', ') : T(hello.mode === 'watch' ? dead ? 'LiDAR signal lost' : alone ? 'LiDAR without position' : wait ? 'Waiting for the car' : lost ? 'Car signal lost' : broken || (ill ? 'Check car state' : 'Watching') : state && state.paused ? 'Simulator paused' : slow || broken ? '' : state && state.hold ? 'Ready' : 'Simulator running')) + (hurt ? ', ' + T('Faults on') : ''), lost || dead || slow || (ill && !wait) || broken ? 'bad' : hurt || wait || state && (state.hold || state.paused) ? 'idle' : 'ok');
   if (performance.now() < sayEnd) return;
   const text = lost ? T('No position for {0} s. Showing the last one.', a.pose.toFixed(1)) : wait && !topics.length ? T('Waiting for the car. Topics appear once the stack is running.') : local() ? T(on(source('map')) ? 'No localization is running, so the map is hidden. This is what the LiDAR sees, with the front of the car up.' : 'No localization is running. This is what the LiDAR sees, with the front of the car up.') : hello && !checked.size ? T('Check a topic on the left to show it here.') : '';
   n.hidden = !text; n.className = lost ? 'bad' : local() ? 'low' : ''; if (text && n.textContent !== text) n.textContent = text;
@@ -739,5 +753,12 @@ if (window.PreviewServer) {
   const go = m => { if (s.mode !== m) { subscribed = new Set(); s.setMode(m); mark(); } };
   $('pv-sim').onclick = () => go('sim'); $('pv-watch').onclick = () => go('watch'); $('pv-stack').onchange = e => s.setStack(e.target.checked); $('pv-break').onchange = e => s.setBroken(e.target.checked); $('pv-lidar').onchange = e => { subscribed = new Set(); s.setOnly(e.target.checked); only(); };
   mark(); s.start(receive).catch(e => link(T('Could not start the preview: {0}', e.message), 'bad')); window.__pv = s;
+} else if (window.Rosbag.active) {
+  rosbag = window.Rosbag.start({
+    receive, say, checked: () => [...checked],
+    check: names => check(topics.filter(t => names.includes(t.topic)), true),
+    maps: (names, chosen) => { $('maps').replaceChildren(el('option', { value: '', textContent: T('Choose a map'), disabled: true, selected: !chosen }), ...names.map(n => el('option', { value: n, textContent: n, selected: n === chosen }))); $('maps').disabled = false; },
+  });
+  send = m => rosbag.send(m); rosbag.start();
 } else connect();
 })();

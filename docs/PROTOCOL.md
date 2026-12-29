@@ -182,3 +182,22 @@ y = scan.pose[1] + ranges_mm[i] / 1000 * Math.sin(a)
 - `place` 뒤에는 정지 상태에서 시작한다. 알고리즘이 `/drive`를 계속 보내고 있으면 바로 다시 달린다.
 - `/drive`가 끊겨도 마지막 명령은 유지된다 (`f1tenth_gym_ros`와 같다). `drive_timeout` 고장을 켜면 목표 속도가 0이 된다.
 - 일시정지 중에도 `place`, `reset`, `load_map`이 동작한다.
+
+## rosbag 재생 (시뮬 모드, HTTP)
+
+`hello.can_replay`가 `true`면 쓸 수 있다. WebSocket과 별개이고 ROS에는 아무것도 발행하지 않는다. `GET`이 아닌 요청에는 `X-Replay: 1` 헤더가 있어야 한다 (다른 웹사이트가 이 주소를 부르지 못하게). 실패하면 4xx와 `{"error": "..."}`.
+
+| 요청 | 내용 |
+|---|---|
+| `PUT /api/replay/upload/<session>/<파일>` | 끌어다 놓은 bag의 파일 하나. `session`은 GUI가 정한 소문자·숫자 8~32자. `.db3` `.db3-wal` `.db3-shm` `.mcap` `.yaml`만 |
+| `POST /api/replay/open` | `{"upload": session, "name": "run1"}` 또는 `{"path": "~/bags/run1"}`. `path`는 같은 PC(loopback)에서만. 응답은 `info`와 같다 |
+| `GET /api/replay/info` | `{"loaded": false}` 또는 아래 |
+| `GET /api/replay/frame?t=1.25&topic=/raceline&topic=...` | 그 시각의 `{"state", "map", "overlays"}`. `state`와 `overlays`의 항목은 WebSocket의 `state`, `overlay` 메시지와 같다. `map`은 그 시각까지 녹화된 `/map`의 번호(없으면 -1) |
+| `GET /api/replay/times?topic=/scan` | `{"times": [...]}`: 그 토픽 메시지의 시각 |
+| `GET /api/replay/map?name=(rosbag)&t=1.25` | `map` 메시지의 `width` `height` `resolution` `origin`. 그림은 같은 인자의 `map.png` |
+| `POST /api/replay/start_line` | `{"x","y","yaw"}`. 랩을 다시 세어 `laps`, `collisions`, `start_line`을 준다 |
+
+시각 `t`는 bag의 첫 메시지부터 흐른 초이고, 녹화된 수신 시각 기준이다.
+
+`info`: `name`, `duration`, `epoch`(첫 메시지의 Unix 시각), `start`(처음 보여줄 시각), `vehicle`, `ego`, `topics`(`topic`, `msg_type`, `count`), `skipped`, `defaults`(처음에 켜는 토픽), `steps`(프레임 기준으로 먼저 보여줄 토픽), `maps`, `track`(`[t, x, y, 끊김]`), `series`(`[t, speed, 목표 speed]`), `events`(`events` 메시지의 항목에 `t`가 더 있고, 시뮬 bag은 `collision`도 있다), `laps`(완주 시각 `t` 포함), `collisions`(`[t, [x, y]]`), `start_line`
+

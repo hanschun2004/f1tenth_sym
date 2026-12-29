@@ -163,8 +163,8 @@ class NoGui(tornado.web.RequestHandler):
                     'No GUI installed: put index.html in web/ or set web_dir. See docs/PROTOCOL.md\n')
 
 
-def make_app(hub, web_dir):
-    routes = [('/ws', Socket, {'hub': hub}), ('/api/map.png', MapImage, {'hub': hub})]
+def make_app(hub, web_dir, extra=()):
+    routes = [('/ws', Socket, {'hub': hub}), ('/api/map.png', MapImage, {'hub': hub}), *extra]
     if os.path.isfile(os.path.join(web_dir, 'index.html')):
         routes.append(('/(.*)', Gui,
                        {'path': web_dir, 'default_filename': 'index.html'}))

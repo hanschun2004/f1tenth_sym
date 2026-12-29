@@ -3,6 +3,7 @@
 Exits with 0 only when the user closes the window. The node keeps our stdin open for as long
 as it lives, so the window also disappears if the node crashes or is killed.
 """
+import json
 import os
 import signal
 import subprocess
@@ -24,6 +25,39 @@ def desktop_is_dark():
         return False
 
 
+def bag_path(mime):
+    """The dropped rosbag folder or file, or None for anything else."""
+    for url in mime.urls():
+        path = url.toLocalFile()
+        if os.path.isdir(path) or path.endswith(('.db3', '.mcap')):
+            return path
+    return None
+
+
+class View(QWebEngineView):
+    """A page only gets the contents of a dropped folder. Here its path is known, so the bag
+    is read where it is instead of being copied through the page."""
+
+    def dragEnterEvent(self, event):
+        if bag_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if bag_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        path = bag_path(event.mimeData())
+        if not path:
+            return super().dropEvent(event)
+        event.acceptProposedAction()
+        self.page().runJavaScript(f'window.openBagPath && window.openBagPath({json.dumps(path)})')
+
+
 def main():
     url, title = sys.argv[1:]
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C reaches us too; the node decides
@@ -39,7 +73,7 @@ def main():
     window.setWindowTitle(title)
     # The GUI comes from this computer. A cache only kept showing the old files after an update.
     QWebEngineProfile.defaultProfile().setHttpCacheType(QWebEngineProfile.NoCache)
-    view = QWebEngineView()
+    view = View()
     view.setContextMenuPolicy(Qt.NoContextMenu)  # no Back / Reload / View source
     window.setCentralWidget(view)
     for keys in ('F5', 'Ctrl+R'):

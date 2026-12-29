@@ -22,6 +22,7 @@ from . import faults
 from .engine.core import LidarParams, Simulator, VehicleParams
 from .engine.maps import list_maps, load_map
 from .localization import Localization
+from .replay_web import ReplayService
 from .web_node import run, WebNode
 
 TELEOP_TIMEOUT_S = 0.4
@@ -126,6 +127,9 @@ class SimNode(WebNode):
 
         self.create_timer(self.sim.dt / 2, self.catch_up)
         self.start_timers()
+        self.replay = ReplayService({
+            'maps_dir': self.maps_dir, 'vehicle': self.vehicle_info(), 'lidar_mount': self.mount,
+            'half_width': self.half_width, 'min_lap_m': self.min_lap_m}, self.get_logger())
 
     def opponent_name(self, index):
         return self.opp + ('' if index == 1 else str(index))

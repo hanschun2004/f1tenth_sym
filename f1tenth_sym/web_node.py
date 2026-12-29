@@ -49,6 +49,34 @@ VALUE_PERIOD_S = 0.2
 HIDDEN_TOPICS = {'/rosout', '/parameter_events'}
 
 
+def overlay_data(msg, frame_pose, sensor_frame):
+    """What the GUI draws for one message of a type in OVERLAY_TYPES, except markers."""
+    local = False
+    if isinstance(msg, (LaserScan, PointCloud2)):
+        frame, local = sensor_frame(msg.header.frame_id)
+    else:
+        frame = frame_pose(msg.header.frame_id)
+    if isinstance(msg, Path):
+        points = [p.pose.position for p in msg.poses]
+        data = {'kind': 'path', 'points': cv.points_out(frame, points)}
+    elif isinstance(msg, PoseArray):
+        data = {'kind': 'poses',
+                'poses': [cv.pose_out(cv.compose(frame, cv.pose2d(p))) for p in msg.poses]}
+    elif isinstance(msg, PoseStamped):
+        data = {'kind': 'poses', 'poses': [cv.pose_out(cv.compose(frame, cv.pose2d(msg.pose)))]}
+    elif isinstance(msg, OccupancyGrid):
+        data = {'kind': 'points', 'points': cv.wall_points(frame, msg)}
+    elif isinstance(msg, LaserScan):
+        data = {'kind': 'points', 'points': cv.scan_points(frame, msg)}
+    elif isinstance(msg, PointCloud2):
+        data = {'kind': 'points', 'points': cv.cloud_points(frame, msg)}
+    else:
+        data = {'kind': 'point', 'point': cv.points_out(frame, [msg.point])[0]}
+    if local:
+        data['local'] = True
+    return data
+
+
 class Car:
 
     def __init__(self, index, name, timer):
@@ -73,6 +101,7 @@ class WebNode(Node):
     """Subclasses set up self.cars and self.ego, then implement the methods below."""
 
     MODE = ''
+    replay = None   # a ReplayService where the GUI has a rosbag tab
 
     def __init__(self, **kwargs):
         super().__init__('f1tenth_sym', **kwargs)
@@ -143,6 +172,7 @@ class WebNode(Node):
         hub.sticky['hello'] = json.dumps({
             'type': 'hello', 'protocol': PROTOCOL, 'mode': self.MODE, 'rate_hz': self.rate,
             'ego': self.ego.name, 'vehicle': self.vehicle_info(),
+            'can_replay': self.replay is not None,
             'commands': sorted({m[4:] for m in dir(self) if m.startswith('cmd_')} - INTERNAL
                                | {'subscribe', 'unsubscribe'})})
         self.send_map()
@@ -317,30 +347,7 @@ class WebNode(Node):
                     frame = (0, 0, 0) if m.action in (2, 3) else self.frame_pose(m.header.frame_id)
                     o.markers.apply(m, frame, now)
             else:
-                local = False
-                if isinstance(msg, (LaserScan, PointCloud2)):
-                    frame, local = self.sensor_frame(msg.header.frame_id)
-                else:
-                    frame = self.frame_pose(msg.header.frame_id)
-                if isinstance(msg, Path):
-                    pts = cv.points_out(frame, [p.pose.position for p in msg.poses])
-                    o.data = {'kind': 'path', 'points': pts}
-                elif isinstance(msg, PoseArray):
-                    poses = [cv.pose_out(cv.compose(frame, cv.pose2d(p))) for p in msg.poses]
-                    o.data = {'kind': 'poses', 'poses': poses}
-                elif isinstance(msg, PoseStamped):
-                    pose = cv.pose_out(cv.compose(frame, cv.pose2d(msg.pose)))
-                    o.data = {'kind': 'poses', 'poses': [pose]}
-                elif isinstance(msg, OccupancyGrid):
-                    o.data = {'kind': 'points', 'points': cv.wall_points(frame, msg)}
-                elif isinstance(msg, LaserScan):
-                    o.data = {'kind': 'points', 'points': cv.scan_points(frame, msg)}
-                elif isinstance(msg, PointCloud2):
-                    o.data = {'kind': 'points', 'points': cv.cloud_points(frame, msg)}
-                else:
-                    o.data = {'kind': 'point', 'point': cv.points_out(frame, [msg.point])[0]}
-                if local:
-                    o.data['local'] = True
+                o.data = overlay_data(msg, self.frame_pose, self.sensor_frame)
             o.error = None
         except (LookupError, ValueError) as e:
             o.error = str(e)
@@ -462,7 +469,8 @@ def run(node_class):
     hub = Hub(node.command)
     node.attach(loop, hub)
     try:
-        make_app(hub, node.web_dir).listen(node.port, address=node.host)
+        make_app(hub, node.web_dir, node.replay.routes() if node.replay else ()).listen(
+            node.port, address=node.host)
     except OSError as e:
         node.get_logger().fatal(f'Cannot listen on {node.host}:{node.port}: {e}. '
                                 'Choose another port with port:=<n>.')
@@ -487,6 +495,8 @@ def run(node_class):
         pass
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # ros2 launch sends a second one on Ctrl+C
     window.close()
+    if node.replay:
+        node.replay.close()
     rclpy.try_shutdown()
     thread.join(timeout=2.0)
 
