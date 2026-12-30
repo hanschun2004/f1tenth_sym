@@ -189,8 +189,8 @@ y = scan.pose[1] + ranges_mm[i] / 1000 * Math.sin(a)
 
 | 요청 | 내용 |
 |---|---|
-| `GET /api/mode` | `{"mode": "sim"\|"watch", "domain", "sim_domain", "run", "notice"}`. `run`은 노드가 바뀔 때마다 커진다. `notice`가 `"car_on_domain"`이면 시뮬 도메인에서 `/scan`이 보여 관전으로 열린 것 |
-| `POST /api/mode` | `{"mode": "watch", "domain": 7}` 또는 `{"mode": "sim"}`. `X-Mode: 1` 헤더가 필요하다. 응답 뒤에 지금 노드가 끝나므로 `run`이 바뀔 때까지 `GET`을 반복한다 |
+| `GET /api/mode` | `{"mode": "sim"\|"watch", "domain", "sim_domain", "car_ip", "run", "notice"}`. `run`은 노드가 바뀔 때마다 커진다. `notice`가 `"car_on_domain"`이면 시뮬 도메인에서 `/scan`이 보여 관전으로 열린 것 |
+| `POST /api/mode` | `{"mode": "watch", "domain": 7}` 또는 `{"mode": "sim"}`. 관전에는 `"car_ip": "192.168.0.10"`을 더할 수 있고, 그러면 관전 노드의 Fast DDS가 그 주소에서도 차를 찾는다. `X-Mode: 1` 헤더가 필요하다. 응답 뒤에 지금 노드가 끝나므로 `run`이 바뀔 때까지 `GET`을 반복한다 |
 
 ## rosbag 재생 (HTTP)
 

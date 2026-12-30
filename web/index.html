@@ -140,6 +140,9 @@
     <label for="domain-id">ROS_DOMAIN_ID</label>
     <input type="number" id="domain-id" min="0" max="232" step="1" required inputmode="numeric">
     <p>Enter the same number as on the car (Jetson). To see it there: echo $ROS_DOMAIN_ID (empty means 0)</p>
+    <label for="car-ip">Car IP (optional)</label>
+    <input type="text" id="car-ip" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.0.10" pattern="\s*((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\s*">
+    <p>Fill this in if nothing shows up with the number alone, as on a router that blocks discovery. To see it on the car: hostname -I</p>
     <p>The simulator stops while you watch.</p>
     <p id="domain-msg" role="status"></p>
     <div class="row"><button type="button" id="domain-cancel" class="quiet">Cancel</button><button class="go">Connect</button></div>
