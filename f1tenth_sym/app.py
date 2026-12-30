@@ -22,6 +22,39 @@ STOP_S = 3.0    # launch kills us 5 s after Ctrl+C, the node has to be gone befo
 
 log = logging.getLogger('f1tenth_sym')
 
+# For a network that drops multicast: Fast DDS (Humble's default) is also told to look for the
+# others at the car's address. Multicast and this computer stay on the list.
+FASTDDS_PROFILE = """<?xml version="1.0" encoding="UTF-8"?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>udp</transport_id>
+      <type>UDPv4</type>
+      <maxInitialPeersRange>40</maxInitialPeersRange>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="car" is_default_profile="true">
+    <rtps>
+      <userTransports><transport_id>udp</transport_id></userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <builtin>
+        <initialPeersList>
+          <locator><udpv4><address>{car_ip}</address></udpv4></locator>
+          <locator><udpv4><address>239.255.0.1</address></udpv4></locator>
+          <locator><udpv4><address>127.0.0.1</address></udpv4></locator>
+        </initialPeersList>
+      </builtin>
+    </rtps>
+  </participant>
+</profiles>
+"""
+
+
+def temp_file(suffix, text):
+    with tempfile.NamedTemporaryFile('w', suffix=suffix, delete=False) as f:
+        f.write(text)
+    return f.name
+
 
 class App:
 
@@ -35,7 +68,7 @@ class App:
         self.window = None
         self.opened = False
         self.stopping = False
-        self.params_file = None
+        self.temp_files = []    # of the running node
 
     def command(self):
         """(arguments, environment) of the node to run now."""
@@ -46,11 +79,16 @@ class App:
         env['ROS_LOCALHOST_ONLY'] = '0'     # the car is another computer
         params = {k: self.gui[k] for k in ('host', 'port', 'web_dir', 'cartographer_config')
                   if self.gui[k] not in ('', None)}
-        with tempfile.NamedTemporaryFile('w', suffix='.yaml', delete=False) as f:
-            json.dump({'f1tenth_sym': {'ros__parameters': {**params, 'window': False}}}, f)
-        self.params_file = f.name
+        params_file = temp_file(
+            '.yaml', json.dumps({'f1tenth_sym': {'ros__parameters': {**params, 'window': False}}}))
+        self.temp_files.append(params_file)
+        if self.wish.get('car_ip'):     # without it, the terminal's own settings stay
+            profile = temp_file('.xml', FASTDDS_PROFILE.format(car_ip=self.wish['car_ip']))
+            self.temp_files.append(profile)
+            # the second name is what newer ROS releases read first
+            env['FASTRTPS_DEFAULT_PROFILES_FILE'] = env['FASTDDS_DEFAULT_PROFILES_FILE'] = profile
         return [sys.executable, '-m', 'f1tenth_sym.watch_node', '--ros-args',
-                '--params-file', self.watch_config, '--params-file', f.name], env
+                '--params-file', self.watch_config, '--params-file', params_file], env
 
     def start(self):
         self.run += 1
@@ -58,7 +96,8 @@ class App:
         read, write = os.pipe()
         env[switch.ENV] = json.dumps({
             'fd': write, 'parent': os.getpid(), 'sim_domain': self.sim_domain, 'run': self.run,
-            'domain': self.wish['domain'], 'notice': self.wish.get('notice')})
+            'domain': self.wish['domain'], 'notice': self.wish.get('notice'),
+            'car_ip': self.wish.get('car_ip', '')})
         # A session of its own: Ctrl+C in the terminal reaches only us, and we pass it on once.
         child = subprocess.Popen(args, env=env, pass_fds=[write], start_new_session=True)
         os.close(write)
@@ -129,9 +168,8 @@ class App:
         try:
             while not self.stopping:
                 next_wish, code = self.follow(*self.start())
-                if self.params_file:
-                    os.unlink(self.params_file)
-                    self.params_file = None
+                while self.temp_files:
+                    os.unlink(self.temp_files.pop())
                 if next_wish is None or self.gui is None:
                     break
                 self.wish = next_wish

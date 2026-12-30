@@ -73,6 +73,7 @@ export ROS_DOMAIN_ID=1
 
 3. PC를 차와 같은 네트워크에 연결하고 `RMW_IMPLEMENTATION`을 똑같이 맞춘다.
 4. **Watch car** 탭에 1번에서 확인한 차의 번호를 넣고 **Connect**를 누른다.
+5. 번호가 맞는데 아무것도 안 뜨면 공유기가 자동 검색(멀티캐스트)을 막는 것일 수 있다. 같은 탭의 **Car IP**(차 IP)에 차의 주소(차에서 `hostname -I`)를 넣고 다시 **Connect**를 누른다. 설정 파일이나 `export`는 필요 없고, 번호와 IP는 창이 기억한다. 이 칸은 Fast DDS(Humble 기본값)에서만 듣는다.
 
 ## 업데이트
 
