@@ -27,7 +27,7 @@ f1tenth_sym:
       range_min: 0.0
       range_max: 30.0
       noise_std: 0.01
-      rate_hz: 0.0               # 0이면 gym은 100 Hz, car는 40 Hz. car에서는 실제 라이다 주기로 맞춘다
+      rate_hz: 30.0              # 0이면 gym은 100 Hz, car는 40 Hz. car에서는 실제 라이다 주기로 맞춘다
       mount: [0.275, 0.0, 0.0]   # base_link 기준 x, y, yaw. base_link는 gym에서 무게중심, car에서 뒤축
 
     faults:                  # 실차 문제를 켠 채로 시작한다. 전부 0(속도는 1)이면 꺼짐. 실행 중에는 GUI의 Faults에서 바꾼다
